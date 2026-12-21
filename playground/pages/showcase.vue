@@ -149,13 +149,14 @@
 </template>
 
 <script setup lang="ts">
-import { algoliasearch } from "algoliasearch";
+import { createAlgoliaClient } from "~/utils/algolia";
 
-const client = algoliasearch("latency", "6be0576ff61c053d5f9a3225e2a90f76");
+const client = createAlgoliaClient();
 
 const configuration = ref({
   indexName: "instant_search",
   searchClient: client,
+  insights: false,
 });
 
 const hierarchicalAttributes = [
