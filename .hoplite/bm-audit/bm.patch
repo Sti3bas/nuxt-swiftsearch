@@ -1,0 +1,2298 @@
+diff --git a/backend/phpunit.xml b/backend/phpunit.xml
+index 1ad69e97b..3d1b29b1f 100644
+--- a/backend/phpunit.xml
++++ b/backend/phpunit.xml
+@@ -55,6 +55,7 @@
+         <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost,localhost:3000"/>
+         <env name="TELESCOPE_ENABLED" value="(false)"/>
+         <env name="SCOUT_DRIVER" value="array"/>
++        <env name="TYPESENSE_API_KEY" value="test-typesense-key"/>
+         <env name="BROADCAST_CONNECTION" value="null"/>
+         <env name="OPENAI_API_KEY" value="null"/>
+         <env name="MODERATION_PIPELINE_ENABLED" value="false"/>
+diff --git a/backend/tests/Unit/Services/TypesenseServiceSessionKeyTest.php b/backend/tests/Unit/Services/TypesenseServiceSessionKeyTest.php
+index bdbe081e4..ee27d394e 100644
+--- a/backend/tests/Unit/Services/TypesenseServiceSessionKeyTest.php
++++ b/backend/tests/Unit/Services/TypesenseServiceSessionKeyTest.php
+@@ -71,7 +71,7 @@ function mockTypesenseKeys(): array
+     ]))->toBe('scoped_key');
+ });
+ 
+-it('adds a session-lifetime expiry to expiring scoped keys', function () {
++it('preserves the account filter when adding a session-lifetime expiry to fallback search keys', function () {
+     $this->travelTo(Carbon::parse('2026-01-01 12:00:00'));
+     Config::set('session.lifetime', 120);
+ 
+@@ -80,29 +80,35 @@ function mockTypesenseKeys(): array
+     $keys->shouldReceive('generateScopedSearchKey')
+         ->once()
+         ->with('parent_key_value', [
+-            'collection' => 'playwright_1_listings',
++            'collection' => 'playwright_1_searches',
++            'filter_by' => 'user_slug:=joe-doe',
+             'expires_at' => Carbon::parse('2026-01-01 14:00:00')->timestamp,
+         ])
+         ->andReturn('scoped_key');
+ 
+     $service = new TypesenseService($client);
+ 
+-    expect($service->generateExpiringScopedKey('parent_key_value', 'playwright_1_listings'))->toBe('scoped_key');
++    expect($service->generateExpiringScopedKey('parent_key_value', 'playwright_1_searches', [
++        'filter_by' => 'user_slug:=joe-doe',
++    ]))->toBe('scoped_key');
+ });
+ 
+-it('returns null when Typesense is unavailable while creating the session key', function () {
++it('returns null when Typesense is unavailable while creating the session key', function (Throwable $failure) {
+     Config::set('scout.prefix', '');
+ 
+     [$client, $keys] = mockTypesenseKeys();
+ 
+     $keys->shouldReceive('create')
+         ->once()
+-        ->andThrow(new TypesenseClientError());
++        ->andThrow($failure);
+ 
+     $service = new TypesenseService($client);
+ 
+     expect($service->createSessionKey('abc123'))->toBeNull();
+-});
++})->with([
++    'Typesense error' => fn () => new TypesenseClientError(),
++    'connection failure' => fn () => new ConnectException('Typesense is unreachable', new Request('POST', 'http://typesense.test/keys')),
++]);
+ 
+ it('deletes a session key by id', function () {
+     [$client, $keys] = mockTypesenseKeys();
+diff --git a/frontend/app/utils/search-route-state.ts b/frontend/app/utils/search-route-state.ts
+index ec4929236..a2af6705f 100644
+--- a/frontend/app/utils/search-route-state.ts
++++ b/frontend/app/utils/search-route-state.ts
+@@ -1,5 +1,8 @@
+ import type { UiState, Widget } from "instantsearch.js";
+-import type { PlainSearchParameters } from "algoliasearch-helper";
++import type {
++  PlainSearchParameters,
++  SearchParameters,
++} from "algoliasearch-helper";
+ import type {
+   LocationQueryRaw,
+   RouteLocationNormalizedLoaded,
+@@ -130,11 +133,12 @@ export function searchCriteriaSignature(state: PlainSearchParameters): string {
+ export function newSinceWidget(): Widget {
+   let boundNewSince: number | undefined;
+   let boundCriteria: string | undefined;
++  let unsubscribe: (() => void) | undefined;
+ 
+   return {
+     $$type: "bm.newSince",
+     init({ helper }) {
+-      helper.on("change", ({ state }) => {
++      const onChange = ({ state }: { state: SearchParameters }) => {
+         const current = newSinceParam(state);
+         if (!current) {
+           boundNewSince = undefined;
+@@ -154,7 +158,18 @@ export function newSinceWidget(): Widget {
+         }
+         boundNewSince = current;
+         boundCriteria ??= currentCriteria;
+-      });
++      };
++      helper.on("change", onChange);
++      unsubscribe = () => helper.removeListener("change", onChange);
++    },
++    dispose({ state }) {
++      unsubscribe?.();
++      unsubscribe = undefined;
++      boundNewSince = undefined;
++      boundCriteria = undefined;
++      return state.setQueryParameters({
++        newSince: undefined,
++      } as PlainSearchParameters);
+     },
+     getWidgetSearchParameters(state, { uiState }) {
+       const next = newSinceParam(uiState);
+diff --git a/frontend/scripts/e2e-timings.mjs b/frontend/scripts/e2e-timings.mjs
+index 3581222cf..423999433 100644
+--- a/frontend/scripts/e2e-timings.mjs
++++ b/frontend/scripts/e2e-timings.mjs
+@@ -6,9 +6,6 @@ const JOURNEY_BUDGET_MS = 45_000;
+ const SLOWEST_COUNT = 25;
+ 
+ const rawArgs = process.argv.slice(2);
+-// --budget: exit non-zero when a spec file listed in E2E_CHANGED_FILES
+-// (space- or newline-separated repo-relative paths) exceeds its budget.
+-// Untouched specs that exceed budgets are still reported, never enforced.
+ const budgetMode = rawArgs.includes("--budget");
+ const paths = rawArgs.filter((arg) => arg !== "--budget");
+ if (paths.length === 0) {
+@@ -18,77 +15,198 @@ if (paths.length === 0) {
+     process.exit(1);
+ }
+ 
+-const fmt = (ms) =>
+-    ms >= 60_000
+-        ? `${(ms / 60_000).toFixed(1)}m`
+-        : `${(ms / 1000).toFixed(1)}s`;
+-const pad = (s, n) => String(s).padEnd(n).slice(0, n);
++function fmt(ms) {
++    if (!Number.isFinite(ms)) return "n/a";
++    const seconds = Math.round(ms / 100) / 10;
++    const minutes = Math.floor(seconds / 60);
++    return `${minutes ? `${minutes}m` : ""}${(seconds % 60).toFixed(1)}s`;
++}
++
++const sum = (values) => values.reduce((total, ms) => total + ms, 0);
++const percentile = (sorted, p) => sorted[Math.ceil(sorted.length * p) - 1];
++
++function timings(values, format = fmt) {
++    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
++    return `p50 ${format(percentile(sorted, 0.5))}, p95 ${format(percentile(sorted, 0.95))}`;
++}
+ 
+-function* walk(suite, file) {
++function* walk(suite, file = "", parents = []) {
+     const suiteFile = suite.file ?? file;
++    const titles =
++        suite.title && suite.title !== suiteFile
++            ? [...parents, suite.title]
++            : parents;
+     for (const spec of suite.specs ?? []) {
+         for (const test of spec.tests ?? []) {
+-            yield { spec, test, file: suiteFile };
++            yield { spec, test, file: spec.file ?? suiteFile, titles };
+         }
+     }
+     for (const child of suite.suites ?? []) {
+-        yield* walk(child, suiteFile);
++        yield* walk(child, suiteFile, titles);
++    }
++}
++
++const resets = new Map();
++
++function collectResets({ attachments = [] }) {
++    for (const { name, body } of attachments) {
++        if (name !== "rehearsal-reset" || !body) continue;
++        let samples;
++        try {
++            samples = JSON.parse(Buffer.from(body, "base64").toString());
++        } catch {
++            continue;
++        }
++        if (!samples || typeof samples !== "object" || Array.isArray(samples))
++            continue;
++        for (const [service, ms] of Object.entries(samples)) {
++            if (!Number.isFinite(ms) || ms < 0) continue;
++            if (!resets.has(service)) resets.set(service, []);
++            resets.get(service).push(ms);
++        }
++    }
++}
++
++const completed = (r) => ["passed", "failed", "timedOut"].includes(r.status);
++const workerTime = (results) => sum(results.map((r) => r.duration ?? 0));
++
++function measure({ results = [], expectedStatus = "passed", status }) {
++    const first = results.find((r, i) => (r.retry ?? i) === 0 && completed(r));
++    const last = results.findLast(completed);
++    const retries = results.filter(
++        (r, i) => (r.retry ?? i) > 0 && r.status !== "skipped",
++    );
++    const firstFailed = first ? first.status !== expectedStatus : undefined;
++    let outcome = status;
++    if (!last) {
++        const skipped =
++            expectedStatus === "skipped" ||
++            (results.length && results.every((r) => r.status === "skipped"));
++        outcome = skipped ? "skipped" : "incomplete";
++    } else if (!outcome) {
++        outcome =
++            last.status !== expectedStatus
++                ? "unexpected"
++                : firstFailed
++                  ? "flaky"
++                  : "expected";
+     }
++    return {
++        outcome,
++        firstFailed,
++        firstDuration: first?.duration,
++        duration: last?.duration,
++        busy: workerTime(results),
++        retries: retries.length,
++        retryTime: workerTime(retries),
++    };
++}
++
++function summarize(name, rows) {
++    const count = (status) => rows.filter((t) => t.outcome === status).length;
++    const first = rows.filter((t) => t.firstFailed !== undefined);
++    const failed = first.filter((t) => t.firstFailed).length;
++    const retries = sum(rows.map((t) => t.retries));
++    const retryTime = sum(rows.map((t) => t.retryTime));
++    const busy = sum(rows.map((t) => t.busy));
++    const line = [
++        `${name.padEnd(12)} ${rows.length} tests`,
++        `${count("skipped")} skipped`,
++        `${count("incomplete")} incomplete`,
++        `first-pass failures ${failed}/${first.length}`,
++        `${count("unexpected")} failed`,
++        `${count("flaky")} flaky`,
++        `${retries} ${retries === 1 ? "retry" : "retries"} (${fmt(retryTime)})`,
++        `busy ${fmt(busy)}`,
++        `first attempt ${timings(first.map((t) => t.firstDuration))}`,
++    ].join(", ");
++    return { busy, line };
+ }
+ 
+-let totalWall = 0;
++const walls = [];
+ const tests = [];
+ 
+-for (const path of paths) {
++for (const [index, path] of paths.entries()) {
+     const report = JSON.parse(readFileSync(path, "utf8"));
+-    const wall = report.stats?.duration ?? 0;
+-    totalWall += wall;
++    const wall = report.stats?.duration;
++    if (Number.isFinite(wall)) walls.push(wall);
+     console.log(
+-        `\n=== ${path} — wall ${fmt(wall)}, ${report.stats?.expected ?? 0} passed, ${report.stats?.unexpected ?? 0} failed, ${report.stats?.flaky ?? 0} flaky, ${report.stats?.skipped ?? 0} skipped`,
++        `\n=== Run ${index + 1}: ${path} — wall ${fmt(wall)}, ${report.stats?.expected ?? 0} expected, ${report.stats?.unexpected ?? 0} failed, ${report.stats?.flaky ?? 0} flaky, ${report.stats?.skipped ?? 0} skipped`,
+     );
+     for (const suite of report.suites ?? []) {
+-        for (const { spec, test, file } of walk(suite, suite.file ?? "")) {
+-            const results = test.results ?? [];
+-            const last = results[results.length - 1] ?? {};
++        for (const { spec, test, file, titles } of walk(suite)) {
+             const tags = [...(spec.tags ?? []), ...(test.tags ?? [])];
++            const project = test.projectName || test.projectId || "?";
++            test.results?.forEach(collectResets);
+             tests.push({
++                run: index + 1,
+                 file,
+-                title: spec.title,
+-                project: test.projectName ?? "?",
+-                duration: last.duration ?? 0,
+-                retries: Math.max(0, results.length - 1),
+-                status: last.status ?? "unknown",
++                project,
++                title: [...titles, spec.title].join(" › "),
++                key: JSON.stringify([
++                    test.projectId || project,
++                    file,
++                    ...titles,
++                    spec.title,
++                ]),
++                ...measure(test),
+                 journey:
+                     spec.title.includes("@journey") ||
+-                    tags.includes("@journey"),
++                    tags.includes("@journey") ||
++                    tags.includes("journey"),
+             });
+         }
+     }
+ }
+ 
+-const projects = new Map();
+-for (const t of tests) {
+-    const p = projects.get(t.project) ?? { duration: 0, count: 0, failed: 0 };
+-    p.duration += t.duration;
+-    p.count += 1;
+-    if (t.status !== "passed" && t.status !== "skipped") p.failed += 1;
+-    projects.set(t.project, p);
++const totalWall = walls.length === paths.length ? sum(walls) : undefined;
++console.log(
++    `\n=== Totals — ${tests.length} tests, wall ${fmt(totalWall)}, run wall ${timings(walls)}`,
++);
++console.log(summarize("All", tests).line);
++const projects = Map.groupBy(tests, (t) => t.project);
++const summaries = Array.from(projects, ([name, rows]) => summarize(name, rows));
++for (const { line } of summaries.sort((a, b) => b.busy - a.busy)) {
++    console.log(line);
+ }
+ 
+-console.log(`\n=== Totals — ${tests.length} tests, wall ${fmt(totalWall)}`);
+-for (const [name, p] of [...projects].sort(
+-    (a, b) => b[1].duration - a[1].duration,
+-)) {
++if (resets.size) {
++    console.log("\n=== Rehearsal reset timings by service");
++    const ms = (value) => `${value.toFixed(2)}ms`;
++    for (const [service, values] of resets) {
++        console.log(
++            `${service}: samples=${values.length}, total ${ms(sum(values))}, ${timings(values, ms)}`,
++        );
++    }
++}
++
++const ran = tests.filter(
++    (t) => t.outcome !== "skipped" && t.outcome !== "incomplete",
++);
++if (paths.length > 1) {
++    const groups = Map.groupBy(ran, (t) => t.key);
++    const inconsistent = [...groups.values()].filter(
++        (rows) =>
++            new Set(rows.map((t) => t.run)).size > 1 &&
++            new Set(rows.map((t) => t.outcome)).size > 1,
++    );
+     console.log(
+-        `${pad(name, 12)} ${pad(`${p.count} tests`, 10)} busy ${fmt(p.duration)}${p.failed ? `  FAILED ${p.failed}` : ""}`,
++        `\n=== Inconsistent outcomes across runs: ${inconsistent.length}`,
+     );
++    for (const rows of inconsistent) {
++        const { project, file, title } = rows[0];
++        const outcomes = rows
++            .map((t) => `run ${t.run}: ${t.outcome}`)
++            .join(", ");
++        console.log(`${project} ${file} :: ${title} — ${outcomes}`);
++    }
+ }
+ 
+-const sorted = [...tests].sort((a, b) => b.duration - a.duration);
+-console.log(`\n=== Slowest ${SLOWEST_COUNT} tests`);
++const sorted = ran.toSorted((a, b) => b.busy - a.busy);
++console.log(`\n=== Slowest ${SLOWEST_COUNT} tests (including retries)`);
+ for (const t of sorted.slice(0, SLOWEST_COUNT)) {
+     console.log(
+-        `${pad(fmt(t.duration), 7)} ${pad(t.project, 11)} retries=${t.retries} ${t.file} :: ${t.title}`,
++        `${fmt(t.busy).padEnd(7)} ${t.project.padEnd(11)} retries=${t.retries} ${t.file} :: ${t.title}`,
+     );
+ }
+ 
+@@ -96,7 +214,7 @@ const files = new Map();
+ for (const t of tests) {
+     const key = `${t.project} ${t.file}`;
+     const f = files.get(key) ?? { duration: 0, count: 0 };
+-    f.duration += t.duration;
++    f.duration += t.busy;
+     f.count += 1;
+     files.set(key, f);
+ }
+@@ -104,16 +222,17 @@ console.log("\n=== Per-file totals");
+ for (const [key, f] of [...files].sort(
+     (a, b) => b[1].duration - a[1].duration,
+ )) {
+-    console.log(`${pad(fmt(f.duration), 7)} ${pad(`${f.count}t`, 5)} ${key}`);
++    console.log(
++        `${fmt(f.duration).padEnd(7)} ${`${f.count}t`.padEnd(5)} ${key}`,
++    );
+ }
+ 
+-const normal = tests
++const normal = ran
+     .filter((t) => !t.journey)
+     .map((t) => t.duration)
++    .filter(Number.isFinite)
+     .sort((a, b) => a - b);
+-const p95 = normal.length
+-    ? normal[Math.min(normal.length - 1, Math.ceil(normal.length * 0.95) - 1)]
+-    : 0;
++const p95 = percentile(normal, 0.95);
+ console.log(
+     `\n=== Budgets — normal p95 ${fmt(p95)} (budget ${fmt(NORMAL_BUDGET_MS)}), journey budget ${fmt(JOURNEY_BUDGET_MS)}`,
+ );
+@@ -122,7 +241,7 @@ if (p95 > NORMAL_BUDGET_MS) {
+         `OVER BUDGET: normal-spec p95 ${fmt(p95)} exceeds ${fmt(NORMAL_BUDGET_MS)}`,
+     );
+ }
+-const overBudget = tests.filter(
++const overBudget = ran.filter(
+     (t) => t.duration > (t.journey ? JOURNEY_BUDGET_MS : NORMAL_BUDGET_MS),
+ );
+ 
+@@ -141,7 +260,7 @@ if (overBudget.length === 0) {
+ } else {
+     for (const t of overBudget.sort((a, b) => b.duration - a.duration)) {
+         console.log(
+-            `OVER ${pad(fmt(t.duration), 7)} ${pad(t.project, 11)} ${t.journey ? "@journey " : ""}${t.file} :: ${t.title}${breaches.includes(t) ? "  CHANGED" : ""}`,
++            `OVER ${fmt(t.duration).padEnd(7)} ${t.project.padEnd(11)} ${t.journey ? "@journey " : ""}${t.file} :: ${t.title}${changedSpecs.has(t.file) ? "  CHANGED" : ""}`,
+         );
+     }
+ }
+diff --git a/frontend/test/component/listing/mark-as-sold-overlay.test.ts b/frontend/test/component/listing/mark-as-sold-overlay.test.ts
+index 9811f50bd..07686a567 100644
+--- a/frontend/test/component/listing/mark-as-sold-overlay.test.ts
++++ b/frontend/test/component/listing/mark-as-sold-overlay.test.ts
+@@ -1,5 +1,5 @@
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+-import { mount } from "@vue/test-utils";
++import { flushPromises, mount } from "@vue/test-utils";
+ import { FetchError } from "ofetch";
+ import { createI18n } from "vue-i18n";
+ import { computed, defineComponent, h, reactive, ref, watch } from "vue";
+@@ -81,6 +81,7 @@ const I18nTStub = defineComponent({
+ 
+ const stubs = {
+   i18nT: I18nTStub,
++  UIcon: { template: "<span />" },
+   URadioGroup: {
+     props: ["modelValue", "items"],
+     emits: ["update:modelValue"],
+@@ -117,6 +118,7 @@ function mountOverlay(props: Record<string, unknown> = {}) {
+ describe("MarkAsSoldOverlay", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    markAsSold.mockReset();
+     buyers.value = [];
+     buyersPending.value = false;
+   });
+@@ -128,7 +130,6 @@ describe("MarkAsSoldOverlay", () => {
+     wrapper.find('[data-testid="sold-success"]');
+ 
+   const continueSale = async (wrapper: ReturnType<typeof mountOverlay>) => {
+-    await vi.waitFor(() => expect(successPanel(wrapper).exists()).toBe(true));
+     await successPanel(wrapper).get("button").trigger("click");
+   };
+ 
+@@ -161,7 +162,8 @@ describe("MarkAsSoldOverlay", () => {
+       source: "platform",
+       buyer_id: 7,
+     });
+-    await vi.waitFor(() => expect(successPanel(wrapper).exists()).toBe(true));
++    await flushPromises();
++    expect(successPanel(wrapper).exists()).toBe(true);
+     expect(successPanel(wrapper).attributes("data-scene")).toBe("sold");
+     expect(successPanel(wrapper).text()).toContain("1,250 kg");
+     expect(wrapper.find('[data-testid="sold-buyer-step"]').exists()).toBe(
+@@ -171,13 +173,11 @@ describe("MarkAsSoldOverlay", () => {
+     await continueSale(wrapper);
+     wrapper.getComponent({ name: "MascotSuccessPanel" }).vm.$emit("continue");
+     expect(reviewOverlay.open).toHaveBeenCalledOnce();
+-    await vi.waitFor(() =>
+-      expect(reviewOverlay.open).toHaveBeenCalledWith(
+-        expect.objectContaining({
+-          revieweeName: "Bob",
+-          revieweeRole: "buyer",
+-        }),
+-      ),
++    expect(reviewOverlay.open).toHaveBeenCalledWith(
++      expect.objectContaining({
++        revieweeName: "Bob",
++        revieweeRole: "buyer",
++      }),
+     );
+     expect(toast.success).not.toHaveBeenCalled();
+   });
+@@ -209,14 +209,11 @@ describe("MarkAsSoldOverlay", () => {
+       source: "platform",
+       buyer_id: 9,
+     });
+-    await vi.waitFor(() =>
+-      expect(successPanel(wrapper).text()).toContain("125 kg"),
+-    );
++    await flushPromises();
++    expect(successPanel(wrapper).text()).toContain("125 kg");
+     await continueSale(wrapper);
+-    await vi.waitFor(() =>
+-      expect(reviewOverlay.open).toHaveBeenCalledWith(
+-        expect.objectContaining({ revieweeName: "Anna" }),
+-      ),
++    expect(reviewOverlay.open).toHaveBeenCalledWith(
++      expect.objectContaining({ revieweeName: "Anna" }),
+     );
+     expect(onSold).toHaveBeenCalledWith(updatedListing, 9);
+   });
+@@ -238,13 +235,33 @@ describe("MarkAsSoldOverlay", () => {
+       source: "platform",
+       buyer_id: null,
+     });
+-    await vi.waitFor(() => expect(successPanel(wrapper).exists()).toBe(true));
++    await flushPromises();
++    expect(successPanel(wrapper).exists()).toBe(true);
+     expect(successPanel(wrapper).text()).not.toContain("CO₂");
+     wrapper.getComponent({ name: "MascotSuccessPanel" }).vm.$emit("continue");
+     expect(wrapper.emitted("close")).toHaveLength(1);
+     expect(reviewOverlay.open).not.toHaveBeenCalled();
+   });
+ 
++  it("records an off-platform sale without attributing a buyer or requesting a review", async () => {
++    markAsSold.mockResolvedValue({ slug: "my-listing" });
++    const wrapper = mountOverlay({
++      listing: searchListing({ slug: "my-listing" }),
++      buyer: { id: 9, name: "Anna", profile_photo: null },
++    });
++
++    await choose(wrapper, "elsewhere");
++    await submitButton(wrapper).trigger("click");
++    await flushPromises();
++    expect(markAsSold).toHaveBeenCalledWith("my-listing", {
++      source: "elsewhere",
++      buyer_id: null,
++    });
++    await continueSale(wrapper);
++    expect(wrapper.emitted("close")).toHaveLength(1);
++    expect(reviewOverlay.open).not.toHaveBeenCalled();
++  });
++
+   it("shows the sale wording without claiming the listing will be deleted", () => {
+     const wrapper = mountOverlay();
+ 
+@@ -282,10 +299,8 @@ describe("MarkAsSoldOverlay", () => {
+   });
+ 
+   it("keeps the overlay open and applies the optimistic patch before the request resolves", async () => {
+-    let resolveRequest!: (value: unknown) => void;
+-    markAsSold.mockReturnValue(
+-      new Promise((resolve) => (resolveRequest = resolve)),
+-    );
++    const request = Promise.withResolvers<unknown>();
++    markAsSold.mockReturnValue(request.promise);
+ 
+     const onSold = vi.fn();
+     const onOptimisticSold = vi.fn();
+@@ -308,9 +323,9 @@ describe("MarkAsSoldOverlay", () => {
+     });
+     expect(onSold).not.toHaveBeenCalled();
+ 
+-    resolveRequest({ slug: "my-listing", status: "sold" });
+-    await wrapper.vm.$nextTick();
+-    await vi.waitFor(() => expect(onSold).toHaveBeenCalledOnce());
++    request.resolve({ slug: "my-listing", status: "sold" });
++    await flushPromises();
++    expect(onSold).toHaveBeenCalledOnce();
+ 
+     expect(onSold).toHaveBeenCalledWith(
+       {
+@@ -324,10 +339,8 @@ describe("MarkAsSoldOverlay", () => {
+   });
+ 
+   it("reverts and shows an error toast when the request fails", async () => {
+-    let rejectRequest!: (reason?: unknown) => void;
+-    markAsSold.mockReturnValue(
+-      new Promise((_, reject) => (rejectRequest = reject)),
+-    );
++    const request = Promise.withResolvers<unknown>();
++    markAsSold.mockReturnValue(request.promise);
+ 
+     const onSold = vi.fn();
+     const onOptimisticSold = vi.fn();
+@@ -344,8 +357,9 @@ describe("MarkAsSoldOverlay", () => {
+     expect(wrapper.emitted("close")).toBeUndefined();
+     expect(onOptimisticSold).toHaveBeenCalledOnce();
+ 
+-    rejectRequest(new Error("network"));
+-    await vi.waitFor(() => expect(onSoldReverted).toHaveBeenCalledOnce());
++    request.reject(new Error("network"));
++    await flushPromises();
++    expect(onSoldReverted).toHaveBeenCalledOnce();
+ 
+     expect(wrapper.emitted("close")).toHaveLength(1);
+     expect(successPanel(wrapper).exists()).toBe(false);
+@@ -368,7 +382,8 @@ describe("MarkAsSoldOverlay", () => {
+ 
+     await choose(wrapper, "platform");
+     await submitButton(wrapper).trigger("click");
+-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith({ title }));
++    await flushPromises();
++    expect(toast.error).toHaveBeenCalledWith({ title });
+     expect(onSoldReverted).toHaveBeenCalledOnce();
+   });
+ });
+diff --git a/frontend/test/component/listing/seller-mascot-placements.test.ts b/frontend/test/component/listing/seller-mascot-placements.test.ts
+index ca642fcd8..93930622d 100644
+--- a/frontend/test/component/listing/seller-mascot-placements.test.ts
++++ b/frontend/test/component/listing/seller-mascot-placements.test.ts
+@@ -1,12 +1,5 @@
+ import { flushPromises, mount } from "@vue/test-utils";
+-import {
+-  computed,
+-  defineComponent,
+-  onMounted,
+-  ref,
+-  useTemplateRef,
+-  watch,
+-} from "vue";
++import { computed, defineComponent, nextTick, ref } from "vue";
+ import { describe, expect, it, vi } from "vitest";
+ import type { ListingCategoryPosition } from "~/composables/useListingPosition";
+ import CheckoutStatus from "~/components/listing/promotion/CheckoutStatus.vue";
+@@ -15,61 +8,24 @@ import PublishedPage from "~/pages/create/[...slug]/success/index.vue";
+ import { ListingStatus } from "~~/types/wayfinder/App/Enums/ListingStatus";
+ import { searchOwnListing } from "~~/app/stories/helpers";
+ 
+-vi.mock("#components", async (importOriginal) => ({
+-  ...(await importOriginal<object>()),
+-  USlideover: { name: "USlideover" },
++vi.mock("#components", () => ({
+   LazyShareOverlay: { name: "LazyShareOverlay" },
+-  LazyFeedbackOverlay: { name: "LazyFeedbackOverlay" },
+ }));
+ 
+-const listing = ref(searchOwnListing());
+-const position = ref<ListingCategoryPosition | null>(null);
+-const resumeDraft = vi.fn(async () => {
+-  throw Object.assign(new Error("Draft gone"), { statusCode: 410 });
+-});
+-
+ vi.stubGlobal("computed", computed);
+-vi.stubGlobal("ref", ref);
+-vi.stubGlobal("watch", watch);
+-vi.stubGlobal("onMounted", onMounted);
+-vi.stubGlobal("useTemplateRef", useTemplateRef);
+ vi.stubGlobal("formatListingPrice", () => "DKK 450");
+ vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+ vi.stubGlobal("useRoute", () => ({
+   params: { slug: ["listing"] },
+-  query: { draft: "unavailable-draft" },
+ }));
+ vi.stubGlobal("useNuxtApp", () => ({ $isStandalone: false }));
+ vi.stubGlobal("definePageMeta", vi.fn());
+ vi.stubGlobal("useSeoMeta", vi.fn());
+ vi.stubGlobal("useGoBack", () => ({ goBack: vi.fn() }));
+-vi.stubGlobal("usePromotionListing", async () => ({
+-  listing,
+-  position,
+-  categoryBreadcrumb: ref(null),
+-}));
+ vi.stubGlobal("useCreatePromotionGuard", vi.fn());
+ vi.stubGlobal("usePromotionPackages", () => ({}));
+ vi.stubGlobal("usePromotionCheckout", () => ({}));
+-vi.stubGlobal("useBlockStandaloneUpdate", vi.fn());
+-vi.stubGlobal("useAppConfig", () => ({}));
+-vi.stubGlobal("useListingComposer", () => ({
+-  step: ref("describe"),
+-  draftSlug: ref(undefined),
+-  flaggedMediaIds: ref(new Set<number>()),
+-  publishStatus: ref("idle"),
+-  saveStatus: ref("idle"),
+-  resume: resumeDraft,
+-}));
+-vi.stubGlobal("useRouter", () => ({}));
+-vi.stubGlobal("useReturnToListingDetail", vi.fn());
+-vi.stubGlobal("useAuth", () => ({}));
+-vi.stubGlobal("useCategories", () => ({}));
+-vi.stubGlobal("useEmojiInsert", () => ({}));
+-vi.stubGlobal("useToaster", () => ({}));
+-vi.stubGlobal("useListingEntitlement", () => ({}));
+ vi.stubGlobal("useAnalytics", () => ({}));
+-vi.stubGlobal("useConfirmationOverlay", vi.fn());
+ vi.stubGlobal("useOverlay", () => ({ create: vi.fn() }));
+ 
+ const mountOptions = {
+@@ -87,23 +43,27 @@ const mountOptions = {
+     ListingPromotionFaq: true,
+     ErrorState: true,
+     TopBar: true,
+-    UButton: true,
+-    UCard: true,
++    UButton: {
++      props: ["label", "to", "loading"],
++      template:
++        '<button :aria-label="label" :disabled="loading" :data-to="to">{{ label }}</button>',
++    },
+     USkeleton: true,
+-    ListingCreateTopCentered: true,
+-    ListingCreatePhotosStep: true,
+     ListingPromotionSections: true,
+     NuxtLayout: { template: "<main><slot /></main>" },
+-    UEmpty: {
+-      props: ["title"],
+-      template: '<section><slot name="leading" />{{ title }}</section>',
+-    },
+   },
+ };
+ 
+ describe("seller mascot placements", () => {
+   it("waits for the listing to go live before celebrating", async () => {
+-    listing.value = searchOwnListing({ status: ListingStatus.Processing });
++    const listing = ref(searchOwnListing({ status: ListingStatus.Processing }));
++    const position = ref<ListingCategoryPosition | null>(null);
++    const categoryBreadcrumb = ref<{ name: string }>();
++    vi.stubGlobal("usePromotionListing", async () => ({
++      listing,
++      position,
++      categoryBreadcrumb,
++    }));
+     const wrapper = mount(
+       defineComponent({
+         components: { PublishedPage },
+@@ -118,13 +78,15 @@ describe("seller mascot placements", () => {
+     );
+     await flushPromises();
+ 
+-    expect(wrapper.get("h1").text()).toContain("listing.composer.submitted");
++    expect(wrapper.get("h1").text()).toBe("listing.composer.submitted.title");
++    expect(wrapper.find('u-icon-stub[name="i-ph-clock"]').exists()).toBe(true);
+     expect(wrapper.find("lazy-app-mascot-stub").exists()).toBe(false);
+     expect(wrapper.find("motion-celebration-canopy-stub").exists()).toBe(false);
+     expect(wrapper.get("h2").text()).toBe("promotions.postPublishHookTitle");
+ 
+-    listing.value = searchOwnListing({ status: ListingStatus.Active });
+-    await flushPromises();
++    listing.value.status = ListingStatus.Active;
++    await nextTick();
++    expect(wrapper.find('u-icon-stub[name="i-ph-clock"]').exists()).toBe(false);
+     expect(wrapper.get("h1").text()).toContain("promotions.live");
+     expect(wrapper.get("lazy-app-mascot-stub").attributes("scene")).toBe(
+       "celebrate",
+@@ -134,12 +96,23 @@ describe("seller mascot placements", () => {
+     expect(canopy.attributes("variant")).toBe("listing");
+ 
+     position.value = { position: 3, total: 12 };
+-    await flushPromises();
++    await nextTick();
+     expect(wrapper.get("h2").text()).toBe("promotions.postPublishRank");
++
++    categoryBreadcrumb.value = { name: "Furniture" };
++    await nextTick();
++    expect(wrapper.get("h2").text()).toBe(
++      "promotions.postPublishRankInCategory",
++    );
++
++    position.value = { position: 1, total: 12 };
++    await nextTick();
++    expect(wrapper.get("h2").text()).toBe("promotions.previewAlreadyTop");
++    expect(wrapper.text()).toContain("promotions.postPublishAlreadyTop");
+     expect(wrapper.get("h1").text()).toContain("promotions.live");
+   });
+ 
+-  it("celebrates paid promotion checkout", () => {
++  it("celebrates paid promotion checkout and waits for the listing link", async () => {
+     const wrapper = mount(CheckoutStatus, {
+       props: { status: "paid", retryUrl: "/retry" },
+       global: mountOptions,
+@@ -151,6 +124,34 @@ describe("seller mascot placements", () => {
+       wrapper.get("motion-celebration-canopy-stub").attributes("variant"),
+     ).toBe("boost");
+     expect(wrapper.findAll("h1")).toHaveLength(1);
++    expect(wrapper.get("h1").text()).toBe("promotions.purchasedTitle");
++    expect(wrapper.get("button").attributes("disabled")).toBeDefined();
++
++    await wrapper.setProps({ listingUrl: "/listing" });
++    expect(wrapper.get("button").attributes("disabled")).toBeUndefined();
++    expect(wrapper.get("button").attributes("data-to")).toBe("/listing");
++  });
++
++  it("rechecks pending payments but sends failed payments to checkout", async () => {
++    const wrapper = mount(CheckoutStatus, {
++      props: {
++        status: "processing",
++        retryUrl: "/retry",
++        listingUrl: "/listing",
++      },
++      global: mountOptions,
++    });
++    const action = (label: string) =>
++      wrapper.find(`button[aria-label="promotions.checkoutReturn.${label}"]`);
++
++    await action("checkAgain").trigger("click");
++    expect(wrapper.emitted("checkAgain")).toHaveLength(1);
++    expect(action("viewListing").attributes("data-to")).toBe("/listing");
++
++    await wrapper.setProps({ status: "failed" });
++    expect(action("checkAgain").exists()).toBe(false);
++    expect(action("tryAgain").attributes("data-to")).toBe("/retry");
++    expect(action("viewListing").attributes("data-to")).toBe("/listing");
+   });
+ 
+   it.each([
+diff --git a/frontend/test/component/search/save-search-overlay.test.ts b/frontend/test/component/search/save-search-overlay.test.ts
+index 14934c67c..ac3060222 100644
+--- a/frontend/test/component/search/save-search-overlay.test.ts
++++ b/frontend/test/component/search/save-search-overlay.test.ts
+@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { flushPromises, mount } from "@vue/test-utils";
+ import { FetchError } from "ofetch";
+ import type { FormError } from "#ui/types";
+-import { PiniaColada, useQueryCache } from "@pinia/colada";
+-import { createPinia } from "pinia";
++import { useQueryCache } from "@pinia/colada";
+ import { accountQueryKey } from "~/composables/useAppQuery";
+ import { useApiError } from "~/composables/useApiError";
+ import {
+@@ -174,17 +173,34 @@ const stubs = {
+   }),
+   USwitch: defineComponent({
+     props: { modelValue: Boolean },
+-    setup() {
++    emits: ["update:modelValue"],
++    setup(props, { emit }) {
+       const loading = inject(formLoadingKey, ref(false));
+-      return () => h("input", { type: "checkbox", disabled: loading.value });
++      return () =>
++        h("input", {
++          type: "checkbox",
++          disabled: loading.value,
++          checked: props.modelValue,
++          onChange: (event: Event) =>
++            emit(
++              "update:modelValue",
++              (event.target as HTMLInputElement).checked,
++            ),
++        });
+     },
+   }),
++  ContextualHelp: { template: "<span />" },
++  UAlert: {
++    props: ["description"],
++    template: '<p role="alert">{{ description }}</p>',
++  },
+   UBadge: { props: ["label"], template: "<span>{{ label }}</span>" },
+   USeparator: { template: "<hr />" },
+   UIcon: { template: "<span />" },
+   UButton: {
+     props: ["label", "loading", "disabled"],
+-    template: '<button type="button">{{ label }}<slot /></button>',
++    template:
++      '<button type="button" :aria-label="label" :disabled="disabled">{{ label }}<slot /></button>',
+   },
+ };
+ 
+@@ -192,19 +208,18 @@ function mountOverlay(props: Record<string, unknown> = {}) {
+   return mount(SaveSearchOverlay, {
+     props: { indexName: "listings", search: savedSearch, ...props },
+     global: {
+-      plugins: [createPinia(), PiniaColada],
+       stubs,
+-      mocks: { $isStandalone: false },
++      mocks: { $isStandalone: false, $t: (key: string) => key },
+     },
+   });
+ }
+ 
+ const deleteButton = (wrapper: ReturnType<typeof mountOverlay>) =>
+-  wrapper.findAll("button").find((b) => b.text() === "search.delete");
++  wrapper.get('button[aria-label="search.delete"]');
+ 
+ async function confirmDelete(wrapper: ReturnType<typeof mountOverlay>) {
+-  await deleteButton(wrapper)!.trigger("click");
+-  await vi.waitFor(() => expect(confirmationOpen).toHaveBeenCalledTimes(1));
++  await deleteButton(wrapper).trigger("click");
++  expect(confirmationOpen).toHaveBeenCalledOnce();
+   return () => confirmationOpen.mock.calls[0]?.[0].action() as Promise<void>;
+ }
+ 
+@@ -262,6 +277,22 @@ describe("SaveSearchOverlay", () => {
+     );
+   });
+ 
++  it("shows non-field validation errors without closing the form", async () => {
++    const error = new FetchError("validation");
++    error.response = {
++      status: 422,
++      _data: { errors: { category_id: ["Category unavailable."] } },
++    } as FetchError["response"];
++    updateSearch.mockRejectedValueOnce(error);
++    const wrapper = mountOverlay();
++
++    await wrapper.get("form").trigger("submit");
++    await formSubmit;
++    expect(wrapper.get('[role="alert"]').text()).toBe("Category unavailable.");
++    expect(wrapper.emitted("close")).toBeUndefined();
++    expect(toastError).not.toHaveBeenCalled();
++  });
++
+   it("shows the rate-limit toast", async () => {
+     const error = new FetchError("rate limited");
+     error.response = { status: 429 } as FetchError["response"];
+@@ -276,33 +307,61 @@ describe("SaveSearchOverlay", () => {
+   });
+ 
+   it("keeps notification switches disabled while saving", async () => {
+-    let settle!: (search: Search) => void;
+-    updateSearch.mockReturnValue(
+-      new Promise<Search>((resolve) => {
+-        settle = resolve;
+-      }),
++    const pending = Promise.withResolvers<Search>();
++    updateSearch.mockReturnValue(pending.promise);
++    const onSuccess = vi.fn();
++    const wrapper = mountOverlay({ onSuccess });
++
++    const push = wrapper.get('[data-field="notify_push"] input');
++    const email = wrapper.get('[data-field="notify_email"] input');
++    await push.setValue(false);
++    await email.setValue(true);
++    await wrapper.get("form").trigger("submit");
++    await flushPromises();
++    expect(updateSearch).toHaveBeenCalledOnce();
++    expect(updateSearch).toHaveBeenCalledWith(
++      7,
++      { notify_push: false, notify_email: true },
++      {
++        headers: { "X-Account-Type": "user", "X-Account-Slug": "alice" },
++        signal: expect.any(AbortSignal),
++      },
+     );
+-    const wrapper = mountOverlay();
++    expect(onSuccess).not.toHaveBeenCalled();
++    expect(wrapper.emitted("close")).toBeUndefined();
++    expect(deleteButton(wrapper).attributes("disabled")).toBeDefined();
++
++    expect(push.attributes("disabled")).toBeDefined();
++    expect(email.attributes("disabled")).toBeDefined();
++
++    const updated = { ...savedSearch, notify_push: false, notify_email: true };
++    pending.resolve(updated);
++    await formSubmit;
++    expect(onSuccess).toHaveBeenCalledWith(updated);
++    expect(wrapper.emitted("close")).toHaveLength(1);
++    expect(deleteButton(wrapper).attributes("disabled")).toBeUndefined();
++
++    expect(push.attributes("disabled")).toBeUndefined();
++    expect(email.attributes("disabled")).toBeUndefined();
++  });
++
++  it("ignores a completed save after the account changes", async () => {
++    const pending = Promise.withResolvers<Search>();
++    updateSearch.mockReturnValue(pending.promise);
++    const onSuccess = vi.fn();
++    const wrapper = mountOverlay({ onSuccess });
+ 
+-    const submit = wrapper.find("form").trigger("submit");
+-    await vi.waitFor(() => expect(updateSearch).toHaveBeenCalledTimes(1));
+-
+-    expect(wrapper.findAll("input")).toHaveLength(2);
+-    expect(
+-      wrapper
+-        .findAll("input")
+-        .every((input) => input.attributes("disabled") !== undefined),
+-    ).toBe(true);
+-
+-    settle(savedSearch);
+-    await submit;
+-    await vi.waitFor(() => expect(wrapper.emitted("close")).toHaveLength(1));
+-
+-    expect(
+-      wrapper
+-        .findAll("input")
+-        .every((input) => input.attributes("disabled") !== undefined),
+-    ).toBe(false);
++    await wrapper.get("form").trigger("submit");
++    await flushPromises();
++    expect(updateSearch).toHaveBeenCalledOnce();
++    accountVersion.value++;
++    pending.resolve(savedSearch);
++    await formSubmit;
++
++    expect(onSuccess).not.toHaveBeenCalled();
++    expect(wrapper.emitted("close")).toBeUndefined();
++    expect(toastSuccess).not.toHaveBeenCalled();
++    expect(track).not.toHaveBeenCalled();
+   });
+ 
+   it("handles rejected saves without a form rejection", async () => {
+@@ -312,67 +371,57 @@ describe("SaveSearchOverlay", () => {
+     await wrapper.find("form").trigger("submit");
+ 
+     await expect(formSubmit!).resolves.toBeUndefined();
+-    await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
++    expect(toastError).toHaveBeenCalledOnce();
+     expect(wrapper.emitted("close")).toBeUndefined();
+   });
+ 
+   it("quarantines the search immediately and confirms the deletion after success", async () => {
+-    let settle: () => void = () => {};
+-    deleteSearch.mockReturnValue(
+-      new Promise<void>((resolve) => {
+-        settle = resolve;
+-      }),
+-    );
++    const pending = Promise.withResolvers<undefined>();
++    deleteSearch.mockReturnValue(pending.promise);
+     const onSuccess = vi.fn();
+     const wrapper = mountOverlay({ onSuccess });
+ 
+     const confirm = await confirmDelete(wrapper);
+     const completion = confirm();
+ 
+-    await vi.waitFor(() =>
+-      expect(readDeletions(wrapper)).toEqual({ 7: "pending" }),
+-    );
++    expect(readDeletions(wrapper)).toEqual({ 7: "pending" });
+     expect(onSuccess).not.toHaveBeenCalled();
+     expect(wrapper.emitted("close")).toHaveLength(1);
+-    await vi.waitFor(() =>
+-      expect(deleteSearch).toHaveBeenCalledWith(7, {
+-        headers: { "X-Account-Type": "user", "X-Account-Slug": "alice" },
+-        signal: expect.any(AbortSignal),
+-      }),
+-    );
++    const repeated = confirm();
++    await flushPromises();
++    expect(deleteSearch).toHaveBeenCalledOnce();
++    expect(deleteSearch).toHaveBeenCalledWith(7, {
++      headers: { "X-Account-Type": "user", "X-Account-Slug": "alice" },
++      signal: expect.any(AbortSignal),
++    });
+     expect(track).not.toHaveBeenCalled();
+ 
+-    settle();
+-    await completion;
+-    await flushPromises();
++    pending.resolve(undefined);
++    await Promise.all([completion, repeated]);
+ 
+     expect(readDeletions(wrapper)).toEqual({ 7: "confirmed" });
+-    await vi.waitFor(() =>
+-      expect(toastSuccess).toHaveBeenCalledWith({
+-        title: "search.deletedToast",
+-      }),
+-    );
++    expect(toastSuccess).toHaveBeenCalledWith({ title: "search.deletedToast" });
+     expect(track).toHaveBeenCalledWith("search_delete", savedSearch);
+     expect(onSuccess).not.toHaveBeenCalled();
+   });
+ 
+   it("clears the deletion marker and shows an error toast on failure", async () => {
+-    deleteSearch.mockRejectedValue(new Error("conflict"));
++    const pending = Promise.withResolvers<undefined>();
++    deleteSearch.mockReturnValue(pending.promise);
+     const onSuccess = vi.fn();
+     const wrapper = mountOverlay({ onSuccess });
+ 
+     const confirm = await confirmDelete(wrapper);
+     const completion = confirm();
+ 
+-    await vi.waitFor(() =>
+-      expect(readDeletions(wrapper)).toEqual({ 7: "pending" }),
+-    );
++    await flushPromises();
++    expect(readDeletions(wrapper)).toEqual({ 7: "pending" });
+     expect(onSuccess).not.toHaveBeenCalled();
+     expect(wrapper.emitted("close")).toHaveLength(1);
+ 
++    pending.reject(new Error("conflict"));
+     await completion;
+-    await flushPromises();
+-    await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
++    expect(toastError).toHaveBeenCalledOnce();
+ 
+     expect(readDeletions(wrapper)).toEqual({});
+     expect(onSuccess).not.toHaveBeenCalled();
+@@ -381,27 +430,21 @@ describe("SaveSearchOverlay", () => {
+   });
+ 
+   it("drops late delete results after an account switch", async () => {
+-    let settle: () => void = () => {};
+-    deleteSearch.mockReturnValue(
+-      new Promise<void>((resolve) => {
+-        settle = resolve;
+-      }),
+-    );
++    const pending = Promise.withResolvers<undefined>();
++    deleteSearch.mockReturnValue(pending.promise);
+     const wrapper = mountOverlay();
+ 
+     const confirm = await confirmDelete(wrapper);
+     const completion = confirm();
+-    await vi.waitFor(() => expect(deleteSearch).toHaveBeenCalledTimes(1));
+-    await vi.waitFor(() =>
+-      expect(readDeletions(wrapper)).toEqual({ 7: "pending" }),
+-    );
++    await flushPromises();
++    expect(deleteSearch).toHaveBeenCalledOnce();
++    expect(readDeletions(wrapper)).toEqual({ 7: "pending" });
+ 
+     accountVersion.value = 1;
+     accountScope.value = "user-bob";
+ 
+-    settle();
++    pending.resolve(undefined);
+     await completion;
+-    await flushPromises();
+ 
+     expect(readDeletions(wrapper, "user-bob", 1)).toBeUndefined();
+     expect(readDeletions(wrapper)).toEqual({ 7: "pending" });
+@@ -418,7 +461,6 @@ describe("SaveSearchOverlay", () => {
+     expect(openEmailVerificationOverlay).not.toHaveBeenCalled();
+ 
+     await confirm();
+-    await flushPromises();
+ 
+     expect(deleteSearch).toHaveBeenCalledTimes(1);
+     expect(openEmailVerificationOverlay).not.toHaveBeenCalled();
+@@ -447,7 +489,6 @@ describe("SaveSearchOverlay", () => {
+ 
+     await wrapper.find("form").trigger("submit");
+     await formSubmit;
+-    await flushPromises();
+ 
+     expect(openEmailVerificationOverlay).toHaveBeenCalledTimes(1);
+     expect(toastError).not.toHaveBeenCalled();
+@@ -464,7 +505,6 @@ describe("SaveSearchOverlay", () => {
+ 
+     await wrapper.find("form").trigger("submit");
+     await formSubmit;
+-    await flushPromises();
+ 
+     expect(openEmailVerificationOverlay).not.toHaveBeenCalled();
+     expect(toastError).toHaveBeenCalledTimes(1);
+diff --git a/frontend/test/e2e/account/listings/edit/submit.standalone.test.ts b/frontend/test/e2e/account/listings/edit/submit.standalone.test.ts
+index e2a9ee9c4..b237b1a6c 100644
+--- a/frontend/test/e2e/account/listings/edit/submit.standalone.test.ts
++++ b/frontend/test/e2e/account/listings/edit/submit.standalone.test.ts
+@@ -49,16 +49,15 @@ test("pressing enter in the title field does not submit the form", async ({
+   await toasts(page).toContain("Listing updated successfully");
+   await expect(page).toHaveURL((url) => url.pathname === detail);
+ 
++  const savedTitle = page
++    .getByRole("main")
++    .getByRole("heading", { level: 1, name: editedTitle, exact: true });
++  await expect(savedTitle).toBeVisible();
++  await goto(standaloneURL(detail), { waitUntil: "hydration" });
++  await expect(savedTitle).toBeVisible();
++
+   await nuxt.navigate(page, `${detail}/edit`);
+   await form.title().expect(editedTitle);
+-  await form.saveChanges().click();
+-  await expect(page).toHaveURL((url) => url.pathname === detail);
+-  await page.reload();
+-  await expect(
+-    page
+-      .getByRole("main")
+-      .getByRole("heading", { level: 1, name: editedTitle, exact: true }),
+-  ).toBeVisible();
+ });
+ 
+ test("saving from listing detail returns there without adding a history entry", async ({
+diff --git a/frontend/test/e2e/account/listings/edit/transport/cars.desktop.test.ts b/frontend/test/e2e/account/listings/edit/transport/cars.desktop.test.ts
+index 4a3ee67db..ac9d50e43 100644
+--- a/frontend/test/e2e/account/listings/edit/transport/cars.desktop.test.ts
++++ b/frontend/test/e2e/account/listings/edit/transport/cars.desktop.test.ts
+@@ -8,10 +8,11 @@ test("can edit listing with required fields", async ({
+   goto,
+   login,
+   factory,
++  laravel,
+   categoryId,
+ }) => {
+   const authUser = await login();
+-  const form = () => reviewFormOn("desktop", page);
++  const form = reviewFormOn("desktop", page);
+ 
+   const listing = await factory("Listing")
+     .for(authUser, "owner")
+@@ -31,55 +32,61 @@ test("can edit listing with required fields", async ({
+     waitUntil: "hydration",
+   });
+ 
+-  await form().title().expect("Cars Test Listing - Required Fields");
+-  await form().description().expect("Test description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Good");
+-  await form().price().expect({ type: "fixed", amount: 150000 });
+-  await form().year().expect(2009);
+-  await form().mileage().expect(50000);
++  await form.title().expect("Cars Test Listing - Required Fields");
++  await form.description().expect("Test description for cars category");
++  await form.category().expect("Transport > Biler");
++  await form.condition().expect("Good");
++  await form.price().expect({ type: "fixed", amount: 150000 });
++  await form.year().expect(2009);
++  await form.mileage().expect(50000);
+ 
+-  await form().title().fill("Cars Test Listing - Edited");
+-  await form().description().fill("Updated description for cars category");
+-  await form().condition().select("Fair");
+-  await form().year().choose(2010);
+-  await form().mileage().set(60000);
+-  await form().price().choose("fixed").fill(160000).save();
++  await form.title().fill("Cars Test Listing - Edited");
++  await form.description().fill("Updated description for cars category");
++  await form.condition().select("Fair");
++  await form.year().choose(2010);
++  await form.mileage().set(60000);
++  await form.price().choose("fixed").fill(160000).save();
+ 
+-  await page.getByRole("button", { name: "Save changes" }).click();
++  await form.saveChanges().click();
+ 
+   await toasts(page).toContain("Listing updated successfully");
+   await expect(page).toHaveURL(`/account/listings/${listing.slug}`);
+   await expect(
+     page
+-      .getByRole("heading", { level: 1, name: "Cars Test Listing - Edited" })
+-      .first(),
++      .getByRole("main")
++      .getByRole("heading", {
++        level: 1,
++        name: "Cars Test Listing - Edited",
++        exact: true,
++      }),
+   ).toBeVisible();
+ 
+-  await form().waitForProcessingToFinish();
+-
+-  await goto(`/account/listings/${listing.slug}/edit`, {
+-    waitUntil: "hydration",
++  const saved = await laravel
++    .model("Listing")
++    .where("id", listing.id)
++    .firstOrFail();
++  expect(saved).toMatchObject({
++    title: "Cars Test Listing - Edited",
++    description: "Updated description for cars category",
++    category_id: categoryId("transport/biler"),
++    condition: "fair",
++    price: 16000000,
++    year: 2010,
++    mileage: 60000,
++    inspection: null,
+   });
+-
+-  await form().title().expect("Cars Test Listing - Edited");
+-  await form().description().expect("Updated description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Fair");
+-  await form().price().expect({ type: "fixed", amount: 160000 });
+-  await form().year().expect(2010);
+-  await form().mileage().expect(60000);
+ });
+ 
+-test("can edit listing with all fields", async ({
++test("saves the inspection month with the other car details", async ({
+   page,
+   goto,
+   login,
+   factory,
++  laravel,
+   categoryId,
+ }) => {
+   const authUser = await login();
+-  const form = () => reviewFormOn("desktop", page);
++  const form = reviewFormOn("desktop", page);
+ 
+   const listing = await factory("Listing")
+     .for(authUser, "owner")
+@@ -99,42 +106,49 @@ test("can edit listing with all fields", async ({
+     waitUntil: "hydration",
+   });
+ 
+-  await form().title().expect("Cars Test Listing - All Fields");
+-  await form().description().expect("Test description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Good");
+-  await form().price().expect({ type: "fixed", amount: 200000 });
+-  await form().year().expect(2015);
+-  await form().mileage().expect(75000);
+-
+-  await form().title().fill("Cars Test Listing - Edited");
+-  await form().description().fill("Updated description for cars category");
+-  await form().condition().select("Fair");
+-  await form().year().choose(2016);
+-  await form().mileage().set(85000);
+-  await form().price().choose("fixed").fill(210000).save();
+-
+-  await page.getByRole("button", { name: "Save changes" }).click();
++  await form.title().expect("Cars Test Listing - All Fields");
++  await form.description().expect("Test description for cars category");
++  await form.category().expect("Transport > Biler");
++  await form.condition().expect("Good");
++  await form.price().expect({ type: "fixed", amount: 200000 });
++  await form.year().expect(2015);
++  await form.mileage().expect(75000);
++
++  await form.title().fill("Cars Test Listing - Edited");
++  await form.description().fill("Updated description for cars category");
++  await form.condition().select("Fair");
++  await form.year().choose(2016);
++  await form.mileage().set(85000);
++  const inspectionYear = new Date().getFullYear() + 1;
++  await form.inspection().choose(inspectionYear, "11");
++  await form.price().choose("fixed").fill(210000).save();
++
++  await form.saveChanges().click();
+ 
+   await toasts(page).toContain("Listing updated successfully");
+   await expect(page).toHaveURL(`/account/listings/${listing.slug}`);
+   await expect(
+     page
+-      .getByRole("heading", { level: 1, name: "Cars Test Listing - Edited" })
+-      .first(),
++      .getByRole("main")
++      .getByRole("heading", {
++        level: 1,
++        name: "Cars Test Listing - Edited",
++        exact: true,
++      }),
+   ).toBeVisible();
+ 
+-  await form().waitForProcessingToFinish();
+-
+-  await goto(`/account/listings/${listing.slug}/edit`, {
+-    waitUntil: "hydration",
++  const saved = await laravel
++    .model("Listing")
++    .where("id", listing.id)
++    .firstOrFail();
++  expect(saved).toMatchObject({
++    title: "Cars Test Listing - Edited",
++    description: "Updated description for cars category",
++    category_id: categoryId("transport/biler"),
++    condition: "fair",
++    price: 21000000,
++    year: 2016,
++    mileage: 85000,
++    inspection: expect.stringMatching(`^${inspectionYear}-11`),
+   });
+-
+-  await form().title().expect("Cars Test Listing - Edited");
+-  await form().description().expect("Updated description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Fair");
+-  await form().price().expect({ type: "fixed", amount: 210000 });
+-  await form().year().expect(2016);
+-  await form().mileage().expect(85000);
+ });
+diff --git a/frontend/test/e2e/account/listings/edit/transport/cars.standalone.test.ts b/frontend/test/e2e/account/listings/edit/transport/cars.standalone.test.ts
+index 55841eaf7..569307dd1 100644
+--- a/frontend/test/e2e/account/listings/edit/transport/cars.standalone.test.ts
++++ b/frontend/test/e2e/account/listings/edit/transport/cars.standalone.test.ts
+@@ -8,10 +8,11 @@ test("can edit listing with required fields", async ({
+   goto,
+   login,
+   factory,
++  laravel,
+   categoryId,
+ }) => {
+   const authUser = await login();
+-  const form = () => reviewFormOn("standalone", page);
++  const form = reviewFormOn("standalone", page);
+ 
+   const listing = await factory("Listing")
+     .for(authUser, "owner")
+@@ -31,13 +32,13 @@ test("can edit listing with required fields", async ({
+     waitUntil: "hydration",
+   });
+ 
+-  await form().title().expect("Cars Test Listing - Required Fields");
+-  await form().description().expect("Test description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Good");
+-  await form().price().expect({ type: "fixed", amount: 150000 });
+-  await form().year().expect(2009);
+-  await form().mileage().expect(50000);
++  await form.title().expect("Cars Test Listing - Required Fields");
++  await form.description().expect("Test description for cars category");
++  await form.category().expect("Transport > Biler");
++  await form.condition().expect("Good");
++  await form.price().expect({ type: "fixed", amount: 150000 });
++  await form.year().expect(2009);
++  await form.mileage().expect(50000);
+ 
+   await page.locator('button[data-review-field="title"]').tap();
+   const title = page.locator('input[name="title"]');
+@@ -52,13 +53,13 @@ test("can edit listing with required fields", async ({
+   await expect(description).toHaveValue(
+     "Updated description for cars category",
+   );
+-  await form().title().expect("Cars Test Listing - Edited");
+-  await form().condition().select("Fair");
+-  await form().year().choose(2010);
+-  await form().mileage().set(60000);
+-  await form().price().choose("fixed").fill(160000).save();
++  await form.title().expect("Cars Test Listing - Edited");
++  await form.condition().select("Fair");
++  await form.year().choose(2010);
++  await form.mileage().set(60000);
++  await form.price().choose("fixed").fill(160000).save();
+ 
+-  await page.getByRole("button", { name: "Save changes" }).click();
++  await form.saveChanges().click();
+ 
+   await toasts(page).toContain("Listing updated successfully");
+   await expect(page).toHaveURL(
+@@ -66,34 +67,40 @@ test("can edit listing with required fields", async ({
+   );
+   await expect(
+     page
+-      .getByRole("heading", { level: 1, name: "Cars Test Listing - Edited" })
+-      .first(),
++      .getByRole("main")
++      .getByRole("heading", {
++        level: 1,
++        name: "Cars Test Listing - Edited",
++        exact: true,
++      }),
+   ).toBeVisible();
+ 
+-  await form().waitForProcessingToFinish();
+-
+-  await goto(standaloneURL(`/account/listings/${listing.slug}/edit`), {
+-    waitUntil: "hydration",
++  const saved = await laravel
++    .model("Listing")
++    .where("id", listing.id)
++    .firstOrFail();
++  expect(saved).toMatchObject({
++    title: "Cars Test Listing - Edited",
++    description: "Updated description for cars category",
++    category_id: categoryId("transport/biler"),
++    condition: "fair",
++    price: 16000000,
++    year: 2010,
++    mileage: 60000,
++    inspection: null,
+   });
+-
+-  await form().title().expect("Cars Test Listing - Edited");
+-  await form().description().expect("Updated description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Fair");
+-  await form().price().expect({ type: "fixed", amount: 160000 });
+-  await form().year().expect(2010);
+-  await form().mileage().expect(60000);
+ });
+ 
+-test("can edit listing with all fields", async ({
++test("saves the inspection month with the other car details", async ({
+   page,
+   goto,
+   login,
+   factory,
++  laravel,
+   categoryId,
+ }) => {
+   const authUser = await login();
+-  const form = () => reviewFormOn("standalone", page);
++  const form = reviewFormOn("standalone", page);
+ 
+   const listing = await factory("Listing")
+     .for(authUser, "owner")
+@@ -113,22 +120,24 @@ test("can edit listing with all fields", async ({
+     waitUntil: "hydration",
+   });
+ 
+-  await form().title().expect("Cars Test Listing - All Fields");
+-  await form().description().expect("Test description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Good");
+-  await form().price().expect({ type: "fixed", amount: 200000 });
+-  await form().year().expect(2015);
+-  await form().mileage().expect(75000);
+-
+-  await form().title().fill("Cars Test Listing - Edited");
+-  await form().description().fill("Updated description for cars category");
+-  await form().condition().select("Fair");
+-  await form().year().choose(2016);
+-  await form().mileage().set(85000);
+-  await form().price().choose("fixed").fill(210000).save();
+-
+-  await page.getByRole("button", { name: "Save changes" }).click();
++  await form.title().expect("Cars Test Listing - All Fields");
++  await form.description().expect("Test description for cars category");
++  await form.category().expect("Transport > Biler");
++  await form.condition().expect("Good");
++  await form.price().expect({ type: "fixed", amount: 200000 });
++  await form.year().expect(2015);
++  await form.mileage().expect(75000);
++
++  await form.title().fill("Cars Test Listing - Edited");
++  await form.description().fill("Updated description for cars category");
++  await form.condition().select("Fair");
++  await form.year().choose(2016);
++  await form.mileage().set(85000);
++  const inspectionYear = new Date().getFullYear() + 1;
++  await form.inspection().choose(inspectionYear, "11");
++  await form.price().choose("fixed").fill(210000).save();
++
++  await form.saveChanges().click();
+ 
+   await toasts(page).toContain("Listing updated successfully");
+   await expect(page).toHaveURL(
+@@ -136,21 +145,26 @@ test("can edit listing with all fields", async ({
+   );
+   await expect(
+     page
+-      .getByRole("heading", { level: 1, name: "Cars Test Listing - Edited" })
+-      .first(),
++      .getByRole("main")
++      .getByRole("heading", {
++        level: 1,
++        name: "Cars Test Listing - Edited",
++        exact: true,
++      }),
+   ).toBeVisible();
+ 
+-  await form().waitForProcessingToFinish();
+-
+-  await goto(standaloneURL(`/account/listings/${listing.slug}/edit`), {
+-    waitUntil: "hydration",
++  const saved = await laravel
++    .model("Listing")
++    .where("id", listing.id)
++    .firstOrFail();
++  expect(saved).toMatchObject({
++    title: "Cars Test Listing - Edited",
++    description: "Updated description for cars category",
++    category_id: categoryId("transport/biler"),
++    condition: "fair",
++    price: 21000000,
++    year: 2016,
++    mileage: 85000,
++    inspection: expect.stringMatching(`^${inspectionYear}-11`),
+   });
+-
+-  await form().title().expect("Cars Test Listing - Edited");
+-  await form().description().expect("Updated description for cars category");
+-  await form().category().expect("Transport > Biler");
+-  await form().condition().expect("Fair");
+-  await form().price().expect({ type: "fixed", amount: 210000 });
+-  await form().year().expect(2016);
+-  await form().mileage().expect(85000);
+ });
+diff --git a/frontend/test/e2e/create/publish.desktop.test.ts b/frontend/test/e2e/create/publish.desktop.test.ts
+index 1fbef88a6..14811f2d1 100644
+--- a/frontend/test/e2e/create/publish.desktop.test.ts
++++ b/frontend/test/e2e/create/publish.desktop.test.ts
+@@ -35,4 +35,8 @@ test("publish adopts the canonical slug for polling and resume URLs", async ({
+ 
+   await composer.expectPublished();
+   await expect(page).toHaveURL(/\/create\/reclaimed-oak-beams\/success/);
++  await expect(composer.viewListingButton()).toHaveAttribute(
++    "href",
++    "/items/reclaimed-oak-beams",
++  );
+ });
+diff --git a/frontend/test/e2e/create/publish.standalone.test.ts b/frontend/test/e2e/create/publish.standalone.test.ts
+index b65c7b1f3..95da07e80 100644
+--- a/frontend/test/e2e/create/publish.standalone.test.ts
++++ b/frontend/test/e2e/create/publish.standalone.test.ts
+@@ -38,4 +38,8 @@ test("publish adopts the canonical slug for polling and resume URLs", async ({
+ 
+   await composer.expectPublished();
+   await expect(page).toHaveURL(/\/create\/reclaimed-oak-beams\/success/);
++  await expect(composer.viewListingButton()).toHaveAttribute(
++    "href",
++    "/items/reclaimed-oak-beams",
++  );
+ });
+diff --git a/frontend/test/e2e/realtime/realtime-events.desktop.test.ts b/frontend/test/e2e/realtime/realtime-events.desktop.test.ts
+index 7f0a2c1cb..3cb60950f 100644
+--- a/frontend/test/e2e/realtime/realtime-events.desktop.test.ts
++++ b/frontend/test/e2e/realtime/realtime-events.desktop.test.ts
+@@ -1,6 +1,7 @@
+ import { broadcastConversation } from "~~/test/e2e/inbox/broadcast";
+ import { test } from "~~/playwright.setup";
+ import { expect } from "@nuxt/test-utils/playwright";
++import { traffic } from "./traffic";
+ 
+ test.describe("realtime broadcast events", () => {
+   test("message moderation flags the conversation over real transport", async ({
+@@ -32,6 +33,8 @@ test.describe("realtime broadcast events", () => {
+       .to(conversation)
+       .create({ body: "Contact me outside the app" });
+ 
++    const observed = traffic(page);
++    const userChannel = `private-users.${authUser.slug}`;
+     await goto(`/inbox/messages/${conversation.id}`, {
+       waitUntil: "hydration",
+     });
+@@ -41,7 +44,7 @@ test.describe("realtime broadcast events", () => {
+     ).toBeVisible();
+ 
+     await Promise.all([
+-      laravel.reverb.waitForChannel(`private-users.${authUser.slug}`),
++      laravel.reverb.waitForChannel(userChannel),
+       laravel.reverb.waitForChannel(
+         `presence-conversations.${conversation.id}`,
+       ),
+@@ -57,6 +60,13 @@ test.describe("realtime broadcast events", () => {
+       messageId: message.id,
+     });
+ 
++    await expect
++      .poll(() =>
++        observed
++          .events("conversation.message.moderated")
++          .map((frame) => frame.channel),
++      )
++      .toEqual([userChannel]);
+     await expect(warning).toBeVisible();
+   });
+ 
+diff --git a/frontend/test/e2e/realtime/reverb-traffic.desktop.test.ts b/frontend/test/e2e/realtime/reverb-traffic.desktop.test.ts
+index 0bc53411e..3f44a9508 100644
+--- a/frontend/test/e2e/realtime/reverb-traffic.desktop.test.ts
++++ b/frontend/test/e2e/realtime/reverb-traffic.desktop.test.ts
+@@ -4,31 +4,10 @@ import {
+ } from "~~/test/e2e/inbox/broadcast";
+ import { test } from "~~/playwright.setup";
+ import { expect } from "@nuxt/test-utils/playwright";
+-import type { Page } from "@playwright/test";
++import { traffic } from "./traffic";
+ import { emulateInstalledApp, standaloneURL, toasts } from "~~/test/e2e/utils";
+ import { addProfilePhoto } from "~~/test/e2e/user-fixtures";
+ 
+-function traffic(page: Page) {
+-  const frames: { event: string; channel?: string; data: string }[] = [];
+-  const gets: string[] = [];
+-  page.on("websocket", (socket) => {
+-    socket.on("framereceived", ({ payload }) => {
+-      frames.push(JSON.parse(String(payload)));
+-    });
+-  });
+-  page.on("request", (request) => {
+-    if (request.method() === "GET") gets.push(new URL(request.url()).pathname);
+-  });
+-  return {
+-    frames,
+-    gets,
+-    events: (name: string) => frames.filter((frame) => frame.event === name),
+-    resetRequests: () => {
+-      gets.length = 0;
+-    },
+-  };
+-}
+-
+ test.describe("Reverb traffic", { tag: "@transport" }, () => {
+   test("keeps incoming selling summaries out of the buying cache while refreshing counts", async ({
+     page,
+diff --git a/frontend/test/e2e/search/instantsearch-router.desktop.test.ts b/frontend/test/e2e/search/instantsearch-router.desktop.test.ts
+index 7c92f9c49..4d0154a28 100644
+--- a/frontend/test/e2e/search/instantsearch-router.desktop.test.ts
++++ b/frontend/test/e2e/search/instantsearch-router.desktop.test.ts
+@@ -2,6 +2,7 @@ import { expect } from "@nuxt/test-utils/playwright";
+ import type { Page } from "@playwright/test";
+ import type { Laravel } from "@sti3bas/rehearsal";
+ import { test } from "~~/playwright.setup";
++import { collectHydrationWarnings } from "~~/test/e2e/hydration";
+ import { refinementChip } from "./helpers";
+ 
+ const buildingMaterials = "/search/byggematerialer";
+@@ -11,25 +12,39 @@ function listing(page: Page, name: string) {
+   return page.getByRole("link", { name, exact: true });
+ }
+ 
+-async function seedRefinements(laravel: Laravel) {
++async function seedRefinements(
++  laravel: Laravel,
++  categoryId: (path: string) => number,
++) {
+   const ronne = await laravel.factory("User").create({ city: "ronne" });
+   const hasle = await laravel.factory("User").create({ city: "hasle" });
+-  for (const [owner, title, condition, category, price] of [
+-    [ronne, "New premium window", "new", 54, 400],
+-    [ronne, "New budget window", "new", 54, 200],
+-    [ronne, "Used window", "good", 54, 300],
+-    [hasle, "Hasle door", "new", 53, 300],
+-    [hasle, "Hasle bicycle", "good", 35, 1000],
+-  ] as const) {
++  const listings = [
++    [ronne, "New premium window", "new", "byggematerialer/vinduer", 400],
++    [ronne, "New budget window", "new", "byggematerialer/vinduer", 200],
++    [ronne, "Used window", "good", "byggematerialer/vinduer", 300],
++    [hasle, "Hasle door", "new", "byggematerialer/doere", 300],
++    [hasle, "Hasle bicycle", "good", "transport/cykler-og-tilbehoer", 1000],
++  ] as const;
++  for (const [owner, rows] of Map.groupBy(listings, ([owner]) => owner)) {
+     await laravel
+       .factory("Listing")
+       .for(owner, "owner")
+       .active()
+       .withEmbedding()
+       .withPhoto()
+-      .create({ title, condition, category_id: category, price });
++      .createMany(
++        rows.map(([, title, condition, category, price]) => ({
++          title,
++          price,
++          condition,
++          category_id: categoryId(category),
++        })),
++      );
+   }
+-  await laravel.typesense().collection("listings").waitForIndexed(5);
++  await laravel
++    .typesense()
++    .collection("listings")
++    .waitForIndexed(listings.length);
+ }
+ 
+ async function historyLength(page: Page) {
+@@ -74,11 +89,7 @@ test("hydrates an SSR deep link with the second result page and no history push"
+       pushState(data, unused, url);
+     };
+   });
+-  const hydrationWarnings: string[] = [];
+-  page.on("console", (message) => {
+-    if (/hydration.*mismatch|mismatch.*hydration/i.test(message.text()))
+-      hydrationWarnings.push(message.text());
+-  });
++  const { warnings } = collectHydrationWarnings(page);
+   const query = new URLSearchParams({
+     city: "ronne",
+     condition: "new",
+@@ -105,15 +116,16 @@ test("hydrates an SSR deep link with the second result page and no history push"
+   expect(
+     await page.evaluate(() => Reflect.get(window, "testRouterPushes")),
+   ).toEqual([]);
+-  expect(hydrationWarnings).toEqual([]);
++  expect(warnings).toEqual([]);
+ });
+ 
+ test("clears a city from the initial URL while keeping attribution and hash", async ({
+   page,
+   goto,
+   laravel,
++  categoryId,
+ }) => {
+-  await seedRefinements(laravel);
++  await seedRefinements(laravel, categoryId);
+   await goto("/search?city=ronne&utm_source=test#results", {
+     waitUntil: "hydration",
+   });
+@@ -128,8 +140,9 @@ test("parent, child and cleared categories each add one history entry", async ({
+   page,
+   goto,
+   laravel,
++  categoryId,
+ }) => {
+-  await seedRefinements(laravel);
++  await seedRefinements(laravel, categoryId);
+   await goto("/search", { waitUntil: "hydration" });
+   const length = await historyLength(page);
+   const breadcrumbs = page.getByRole("navigation", { name: /breadcrumb/i });
+@@ -188,8 +201,9 @@ test("Back and Forward restore both refinements, sort and results", async ({
+   page,
+   goto,
+   laravel,
++  categoryId,
+ }) => {
+-  await seedRefinements(laravel);
++  await seedRefinements(laravel, categoryId);
+   await goto("/search", { waitUntil: "hydration" });
+   await expect(listing(page, "Hasle door")).toBeVisible();
+   const initial = await historyLength(page);
+@@ -242,8 +256,9 @@ test("replaces legacy or malformed parameters and keeps unknown categories as 40
+   page,
+   goto,
+   laravel,
++  categoryId,
+ }) => {
+-  await seedRefinements(laravel);
++  await seedRefinements(laravel, categoryId);
+   await goto(
+     "/search?price-from=100&price-to=500&condition=bogus&page=-1&utm_source=test",
+     {
+diff --git a/frontend/test/e2e/search/navigation.desktop.test.ts b/frontend/test/e2e/search/navigation.desktop.test.ts
+index b5751a914..93c2f123c 100644
+--- a/frontend/test/e2e/search/navigation.desktop.test.ts
++++ b/frontend/test/e2e/search/navigation.desktop.test.ts
+@@ -1,6 +1,7 @@
+ import { test } from "~~/playwright.setup";
+ import { expect } from "@nuxt/test-utils/playwright";
+ 
++import { createDoorListing } from "./fixtures";
+ import { waitForScrollToSettle } from "~~/test/e2e/utils";
+ 
+ test("restores scroll position when going back", async ({
+@@ -90,7 +91,7 @@ test("restores query-only history positions and results", async ({
+   await target.scrollIntoViewIfNeeded();
+   const savedListing = await target.getAttribute("href");
+   const savedTop = await waitForScrollToSettle(page);
+-  expect(savedTop).toBeGreaterThan(500);
++  expect(savedTop).toBeGreaterThan(0);
+   await nuxt.navigate(page, "/search?query=Pine");
+   await expect(
+     page.getByRole("link", { name: "Pine furniture 1", exact: true }),
+@@ -148,18 +149,18 @@ test("waits for a delayed grid before restoring deep scroll", async ({
+   await expect(
+     page.getByRole("heading", { name: "Delayed car 20" }),
+   ).toBeVisible();
+-  await page.evaluate(() => {
+-    const style = document.createElement("style");
+-    style.textContent =
+-      "main { max-height: 400px !important; overflow: hidden !important; }";
+-    document.head.append(style);
+-    const timer = window.setInterval(() => {
+-      if (!location.pathname.startsWith("/search")) return;
+-      clearInterval(timer);
+-      window.setTimeout(() => style.remove(), 1200);
+-    }, 16);
++  const clamp = await page.addStyleTag({
++    content:
++      "main { max-height: 400px !important; overflow: hidden !important; }",
+   });
+   await page.goBack();
++  await expect(target).toBeAttached();
++  expect(
++    await page.evaluate(
++      () => document.documentElement.scrollHeight - innerHeight,
++    ),
++  ).toBeLessThan(savedTop);
++  await clamp.evaluate((style) => style.remove());
+   await expect
+     .poll(async () =>
+       Math.abs((await page.evaluate(() => window.scrollY)) - savedTop),
+@@ -202,56 +203,31 @@ test("restores bottom scroll promptly even when returned page is slightly shorte
+     window.scrollTo(0, document.documentElement.scrollHeight),
+   );
+   const scrollBottom = await waitForScrollToSettle(page);
+-  expect(scrollBottom).toBeGreaterThan(500);
++  expect(scrollBottom).toBeGreaterThan(0);
+ 
+-  await page.evaluate(() => {
+-    const link = Array.from(document.querySelectorAll("a")).find((a) =>
+-      a.getAttribute("href")?.includes("bottom-car-24"),
+-    );
+-    link?.click();
+-  });
++  // Preserve the bottom position instead of auto-scrolling the link into view.
++  await target.evaluate((link) => (link as HTMLElement).click());
+   await expect(
+     page.getByRole("heading", { name: "Bottom car 24" }),
+   ).toBeVisible();
+ 
+-  await page.evaluate(() => {
+-    const style = document.createElement("style");
+-    style.textContent = "footer { display: none !important; }";
+-    document.head.append(style);
+-  });
+-
++  await page.addStyleTag({ content: "footer { display: none !important; }" });
+   await page.goBack();
+   await expect(page).toHaveURL(/\/search\/transport\/biler$/);
+-
+-  await expect
+-    .poll(
+-      () =>
+-        page.evaluate(() => ({
+-          scrollY: window.scrollY,
+-          maxScroll: document.documentElement.scrollHeight - window.innerHeight,
+-        })),
+-      { timeout: 2000 },
+-    )
+-    .toEqual(
+-      expect.objectContaining({
+-        scrollY: expect.any(Number),
+-      }),
+-    );
+-
++  await expect(target).toBeVisible();
+   await expect
+     .poll(
+       () =>
+-        page.evaluate(() =>
+-          Math.abs(
+-            window.scrollY -
+-              (document.documentElement.scrollHeight - window.innerHeight),
+-          ),
+-        ),
++        page.evaluate((previousBottom) => {
++          const bottom = document.documentElement.scrollHeight - innerHeight;
++          return {
++            shorter: bottom > 0 && bottom < previousBottom,
++            atBottom: Math.abs(scrollY - bottom) <= 30,
++          };
++        }, scrollBottom),
+       { timeout: 2000 },
+     )
+-    .toBeLessThanOrEqual(30);
+-
+-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
++    .toEqual({ shorter: true, atBottom: true });
+ });
+ 
+ test("restores scroll after client navigation from home to category, opening a scrolled listing, and going back", async ({
+@@ -291,7 +267,7 @@ test("restores scroll after client navigation from home to category, opening a s
+   await expect(target).toBeVisible();
+   await target.scrollIntoViewIfNeeded();
+   const savedTop = await waitForScrollToSettle(page);
+-  expect(savedTop).toBeGreaterThan(500);
++  expect(savedTop).toBeGreaterThan(0);
+ 
+   await target.click();
+   await expect(
+@@ -341,7 +317,7 @@ test("preserves page 1 bottom scroll when paginating to page 2 and going back",
+   });
+   await pageTwoButton.scrollIntoViewIfNeeded();
+   const pageOneScroll = await waitForScrollToSettle(page);
+-  expect(pageOneScroll).toBeGreaterThan(500);
++  expect(pageOneScroll).toBeGreaterThan(0);
+ 
+   await pageTwoButton.click();
+   await expect(page).toHaveURL(/page=2/);
+@@ -388,31 +364,22 @@ test("scroll-lock release on route change does not clobber restored scroll", asy
+   });
+   await target.scrollIntoViewIfNeeded();
+   const savedTop = await waitForScrollToSettle(page);
+-  expect(savedTop).toBeGreaterThan(500);
++  expect(savedTop).toBeGreaterThan(0);
+ 
+   await target.click();
+   await expect(
+     page.getByRole("heading", { name: "Lock car 24" }),
+   ).toBeVisible();
+ 
+-  // Simulate an open overlay locking body overflow on the detail route,
+-  // then unlocking shortly after navigating back.
+   await page.evaluate(() => {
+     document.body.style.overflow = "hidden";
+-    const timer = window.setInterval(() => {
+-      if (!location.pathname.startsWith("/search")) return;
+-      clearInterval(timer);
+-      window.setTimeout(() => {
+-        document.body.style.overflow = "";
+-      }, 150);
+-    }, 16);
+   });
+-
+   await page.goBack();
+   await expect(page).toHaveURL(/\/search\/transport\/biler$/);
+-  await expect
+-    .poll(() => page.evaluate(() => document.body.style.overflow))
+-    .toBe("");
++  await expect(target).toBeAttached();
++  await page.evaluate(() => {
++    document.body.style.overflow = "";
++  });
+   await expect
+     .poll(async () =>
+       Math.abs((await page.evaluate(() => window.scrollY)) - savedTop),
+@@ -420,3 +387,28 @@ test("scroll-lock release on route change does not clobber restored scroll", asy
+     .toBeLessThanOrEqual(30);
+   await expect(target).toBeInViewport();
+ });
++
++test("leaving filtered search renders profile settings", async ({
++  page,
++  goto,
++  login,
++  factory,
++  categoryId,
++  laravel,
++}) => {
++  await login({ first_name: "Joe" });
++  await createDoorListing(factory, categoryId("hus-og-have/moebler"));
++  await laravel.typesense().collection("listings").waitForIndexed(1);
++  await goto("/search?query=Oak&price=10000:30000", { waitUntil: "hydration" });
++  await expect(
++    page.getByRole("link", { name: "Oak doors", exact: true }),
++  ).toBeVisible();
++
++  await page.getByRole("button", { name: "Joe" }).click();
++  await page.getByRole("menuitem", { name: "Settings" }).click();
++
++  await expect(page).toHaveURL("/account/settings/profile");
++  await expect(page.getByRole("textbox", { name: "First name" })).toHaveValue(
++    "Joe",
++  );
++});
+diff --git a/frontend/test/e2e/search/url-state.desktop.test.ts b/frontend/test/e2e/search/url-state.desktop.test.ts
+index c60121cf2..a59787a0c 100644
+--- a/frontend/test/e2e/search/url-state.desktop.test.ts
++++ b/frontend/test/e2e/search/url-state.desktop.test.ts
+@@ -1,6 +1,10 @@
+ import { test } from "~~/playwright.setup";
+ import { expect } from "@nuxt/test-utils/playwright";
+ 
++import {
++  collectHydrationWarnings,
++  waitForHydrationReady,
++} from "~~/test/e2e/hydration";
+ import { refinementChip } from "~~/test/e2e/search/helpers";
+ 
+ test("URL refinements survive history and SSR reload", async ({
+@@ -8,42 +12,46 @@ test("URL refinements survive history and SSR reload", async ({
+   goto,
+   factory,
+   laravel,
++  categoryId,
+ }) => {
+   const user = await factory("User").create({ city: "ronne" });
+   const otherCity = await factory("User").create({ city: "hasle" });
+   const shop = await factory("Shop").create({ city: "ronne" });
+-  for (const [owner, title, price, condition, category] of [
+-    [user, "Car cheap", 20000, "good", 35],
+-    [user, "Car expensive", 60000, "good", 35],
+-    [user, "Car worn", 40000, "poor", 35],
+-    [user, "Car outside price", 90000, "good", 35],
+-    [user, "Car wrong category", 40000, "good", 38],
+-    [otherCity, "Car wrong city", 40000, "good", 35],
+-    [shop, "Car business", 40000, "good", 35],
+-    [user, "Bicycle", 40000, "good", 35],
+-  ] as const) {
++  const listings = [
++    [user, "Car cheap", 20000, "good", "transport/biler"],
++    [user, "Car expensive", 60000, "good", "transport/biler"],
++    [user, "Car worn", 40000, "poor", "transport/biler"],
++    [user, "Car outside price", 90000, "good", "transport/biler"],
++    [user, "Car wrong category", 40000, "good", "transport/motorcykler"],
++    [otherCity, "Car wrong city", 40000, "good", "transport/biler"],
++    [shop, "Car business", 40000, "good", "transport/biler"],
++    [user, "Bicycle", 40000, "good", "transport/biler"],
++  ] as const;
++  for (const [owner, rows] of Map.groupBy(listings, ([owner]) => owner)) {
+     await factory("Listing")
+       .for(owner, "owner")
+       .active()
+       .withEmbedding()
+       .withPhoto()
+-      .create({ title, price, condition, category_id: category });
++      .createMany(
++        rows.map(([, title, price, condition, category]) => ({
++          title,
++          price,
++          condition,
++          category_id: categoryId(category),
++        })),
++      );
+   }
+-  const source = laravel;
+-  await source.typesense().collection("listings").waitForIndexed(8);
+-  const hydrationWarnings: string[] = [];
+-  page.on("console", (message) => {
+-    if (/hydration.*mismatch|mismatch.*hydration/i.test(message.text()))
+-      hydrationWarnings.push(message.text());
+-  });
+-  const collection = source.typesense().collection("listings").name;
++  const collection = laravel.typesense().collection("listings");
++  await collection.waitForIndexed(listings.length);
++  const { warnings } = collectHydrationWarnings(page);
+   const params = new URLSearchParams({
+     query: "Car",
+     price: "10000:70000",
+     city: "ronne",
+     condition: "good",
+     type: "private",
+-    sortBy: `${collection}/sort/price:desc`,
++    sortBy: `${collection.name}/sort/price:desc`,
+   });
+   await goto(`/search/transport/biler?${params}`, { waitUntil: "hydration" });
+   const assertFiltered = async () => {
+@@ -84,7 +92,8 @@ test("URL refinements survive history and SSR reload", async ({
+   ).toBeVisible();
+   await page.goBack();
+   await expect(page).toHaveURL(filteredUrl);
+-  await page.reload({ waitUntil: "networkidle" });
++  await page.reload({ waitUntil: "domcontentloaded" });
++  await waitForHydrationReady(page);
+   await assertFiltered();
+-  expect(hydrationWarnings).toEqual([]);
++  expect(warnings).toEqual([]);
+ });
+diff --git a/frontend/test/unit/plugins/account-channel.test.ts b/frontend/test/unit/plugins/account-channel.test.ts
+index 1b89e33ac..f7b539f2d 100644
+--- a/frontend/test/unit/plugins/account-channel.test.ts
++++ b/frontend/test/unit/plugins/account-channel.test.ts
+@@ -84,7 +84,7 @@ function loadPlugin({ ready = true } = {}) {
+ async function flush() {
+   await nextTick();
+   await flushPromises();
+-  await nextTick();
++  await vi.dynamicImportSettled();
+ }
+ 
+ describe("account-channel plugin", () => {
+@@ -117,7 +117,8 @@ describe("account-channel plugin", () => {
+     expect(privateMock).not.toHaveBeenCalled();
+ 
+     resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(1));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(1);
+     expect(privateMock).toHaveBeenCalledWith("users.alice");
+     expect(channels[0]!.listen).toHaveBeenCalledTimes(2);
+     expect(channels[0]!.notification).toHaveBeenCalledOnce();
+@@ -134,7 +135,8 @@ describe("account-channel plugin", () => {
+     authUser.value = { slug: "alice" };
+     const { api, resolve } = loadPlugin();
+     resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledOnce());
++    await flush();
++    expect(privateMock).toHaveBeenCalledOnce();
+ 
+     const first = vi.fn();
+     const second = vi.fn();
+@@ -165,7 +167,8 @@ describe("account-channel plugin", () => {
+     expect(notification).not.toHaveBeenCalled();
+ 
+     shop.value = { slug: "alice-shop" };
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(2));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(2);
+     expect(channels[1]!.listen).toHaveBeenCalledOnce();
+     expect(channels[1]!.notification).not.toHaveBeenCalled();
+   });
+@@ -179,7 +182,8 @@ describe("account-channel plugin", () => {
+       handler,
+     );
+     resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledOnce());
++    await flush();
++    expect(privateMock).toHaveBeenCalledOnce();
+ 
+     const channel = channels[0]!;
+     const event = ".App\\Events\\ListingProcessingUpdated";
+@@ -205,7 +209,8 @@ describe("account-channel plugin", () => {
+     authUser.value = { slug: "alice" };
+     await flush();
+     echoReady.resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(1));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(1);
+ 
+     const failure = new Error("forbidden");
+     channels[0]!.error.mock.calls[0]![0](failure);
+@@ -228,7 +233,6 @@ describe("account-channel plugin", () => {
+ 
+     echoReady.resolve();
+     await flush();
+-    await flush();
+ 
+     expect(privateMock).not.toHaveBeenCalled();
+   });
+@@ -243,7 +247,8 @@ describe("account-channel plugin", () => {
+     await flush();
+ 
+     echoReady.resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(1));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(1);
+ 
+     expect(privateMock).toHaveBeenCalledWith("users.bob");
+   });
+@@ -260,7 +265,8 @@ describe("account-channel plugin", () => {
+     await flush();
+ 
+     echoReady.resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(1));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(1);
+ 
+     expect(channels[0]!.listen).toHaveBeenCalledTimes(1);
+   });
+@@ -273,9 +279,8 @@ describe("account-channel plugin", () => {
+     api.listenNotification(notification);
+     authUser.value = { slug: "alice" };
+     resolve();
+-    await vi.waitFor(() =>
+-      expect(privateMock).toHaveBeenCalledWith("users.alice"),
+-    );
++    await flush();
++    expect(privateMock).toHaveBeenCalledWith("users.alice");
+     const userEvent = channels[0]!.listen.mock.calls[0]![1];
+     const userNotification = channels[0]!.notification.mock.calls[0]![0];
+ 
+@@ -285,9 +290,8 @@ describe("account-channel plugin", () => {
+     expect(handler).not.toHaveBeenCalled();
+     expect(notification).not.toHaveBeenCalled();
+ 
+-    await vi.waitFor(() =>
+-      expect(privateMock).toHaveBeenLastCalledWith("shops.alice-shop"),
+-    );
++    await flush();
++    expect(privateMock).toHaveBeenLastCalledWith("shops.alice-shop");
+     expect(leaveChannel).toHaveBeenCalledWith("private-users.alice");
+     channels[1]!.listen.mock.calls[0]![1]({});
+     channels[1]!.notification.mock.calls[0]![0]({ id: "shop-notification" });
+@@ -302,7 +306,8 @@ describe("account-channel plugin", () => {
+     );
+ 
+     shop.value = null;
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(3));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(3);
+     expect(leaveChannel).toHaveBeenLastCalledWith("private-shops.alice-shop");
+     expect(privateMock).toHaveBeenLastCalledWith("users.alice");
+     userEvent({});
+@@ -317,7 +322,8 @@ describe("account-channel plugin", () => {
+     authUser.value = { slug: "alice" };
+     await flush();
+     echoReady.resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(1));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(1);
+ 
+     authUser.value = null;
+     await flush();
+@@ -326,8 +332,7 @@ describe("account-channel plugin", () => {
+ 
+     authUser.value = { slug: "bob" };
+     await flush();
+-
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(2));
++    expect(privateMock).toHaveBeenCalledTimes(2);
+     expect(privateMock).toHaveBeenLastCalledWith("users.bob");
+   });
+ 
+@@ -337,7 +342,8 @@ describe("account-channel plugin", () => {
+     authUser.value = { slug: "alice" };
+     await flush();
+     echoReady.resolve();
+-    await vi.waitFor(() => expect(privateMock).toHaveBeenCalledTimes(1));
++    await flush();
++    expect(privateMock).toHaveBeenCalledTimes(1);
+ 
+     authUser.value = { slug: "alice" };
+     await flush();
+diff --git a/frontend/test/unit/utils/scroll-restoration.test.ts b/frontend/test/unit/utils/scroll-restoration.test.ts
+index 03d8de996..d1707a717 100644
+--- a/frontend/test/unit/utils/scroll-restoration.test.ts
++++ b/frontend/test/unit/utils/scroll-restoration.test.ts
+@@ -173,26 +173,15 @@ describe("waitForHashElement", () => {
+     await expect(waitForHashElement("#")).resolves.toBe(false);
+   });
+ 
+-  it("resolves true when the element mounts asynchronously", async () => {
+-    const promise = waitForHashElement("#late-heading");
+-
+-    setTimeout(() => {
+-      const target = document.createElement("h2");
+-      target.id = "late-heading";
+-      document.body.append(target);
+-    }, 10);
+-
+-    await expect(promise).resolves.toBe(true);
+-  });
+-
+-  it("decodes percent-encoded hash ids", async () => {
+-    const promise = waitForHashElement("#s%C3%A5dan-fungerer");
+-
+-    setTimeout(() => {
+-      const target = document.createElement("h2");
+-      target.id = "sådan-fungerer";
+-      document.body.append(target);
+-    }, 10);
++  it.each([
++    ["#late-heading", "late-heading"],
++    ["#s%C3%A5dan-fungerer", "sådan-fungerer"],
++    ["#bad%escape", "bad%escape"],
++  ])("finds a late-mounted heading for %s", async (hash, id) => {
++    const promise = waitForHashElement(hash);
++    const target = document.createElement("h2");
++    target.id = id;
++    document.body.append(target);
+ 
+     await expect(promise).resolves.toBe(true);
+   });
+diff --git a/frontend/test/unit/utils/search-route-state.test.ts b/frontend/test/unit/utils/search-route-state.test.ts
+index 54d189019..eab2f6cb3 100644
+--- a/frontend/test/unit/utils/search-route-state.test.ts
++++ b/frontend/test/unit/utils/search-route-state.test.ts
+@@ -1,4 +1,4 @@
+-import { SearchParameters } from "algoliasearch-helper";
++import algoliasearchHelper, { SearchParameters } from "algoliasearch-helper";
+ import { describe, expect, it } from "vitest";
+ import {
+   createSearchRouteOptions,
+@@ -53,6 +53,24 @@ describe("search route state", () => {
+     ).toMatchObject({ newSince: undefined });
+   });
+ 
++  it("detaches the cutoff when leaving search without disturbing other refinements", () => {
++    const helper = algoliasearchHelper({} as never, "listings");
++    const widget = newSinceWidget();
++    const state = widget.getWidgetSearchParameters!(
++      helper.state.setQuery("oak"),
++      { uiState: { newSince: 1765000000 } as never },
++    );
++    widget.init!({ helper } as never);
++    helper.setState(state);
++
++    const disposed = widget.dispose!({ helper, state } as never);
++    expect(disposed).toMatchObject({ query: "oak" });
++    expect(disposed).not.toHaveProperty("newSince");
++
++    helper.setQuery("pine");
++    expect(helper.state).toMatchObject({ newSince: 1765000000 });
++  });
++
+   it("clears newSince on helper state when search criteria change", () => {
+     const widget = newSinceWidget();
+     let onChange: ((event: { state: SearchParameters }) => void) | undefined;

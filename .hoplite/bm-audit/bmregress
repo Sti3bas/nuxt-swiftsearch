@@ -1,0 +1,44 @@
+
+   PASS  Tests\Unit\Jobs\ActivateListingPromotionTest
+  ✓ it activates listing promotion                                       1.81s  
+  ✓ it notifies the listing owner when a promotion is activated          0.08s  
+  ✓ it activates and notifies only once when the job is retried          0.08s  
+  ✓ it does not activate a promotion whose fulfillment has already sett… 0.15s  
+  ✓ it refunds the order line and marks promotion, line item, and order… 0.12s  
+  ✓ it does not mark a shared order refunded when a sibling line item i… 0.09s  
+  ✓ it leaves a paid promotion pending until its listing is active       0.08s  
+  ✓ it refunds a paid promotion when the listing sold before activation  0.08s  
+  ✓ it refunds a paid promotion when the listing was deleted before act… 0.10s  
+  ✓ it propagates stripe refund failures so the promotion stays recover… 0.15s  
+
+   PASS  Tests\Unit\Jobs\CreatePendingSearchMatchesTest
+  ✓ it creates pending search matches                                    0.22s  
+  ✓ it creates pending matches beyond a single chunk                     0.67s  
+  ✓ it does not create matches for the listing owner                     0.09s  
+  ✓ it does not duplicate matches or re-sync searches when the job is r… 0.09s  
+  ✓ it does not create matches for deactivated search owners             0.10s  
+  ✓ it skips listings that are not active with dataset "draft"           0.10s  
+  ✓ it skips listings that are not active with dataset "paused"          0.10s  
+  ✓ it skips listings that are not active with dataset "sold"            0.08s  
+  ✓ it skips listings that are not active with dataset "expired"         0.07s  
+  ✓ it skips listings whose owner is deactivated                         0.07s  
+  ✓ it matches only newly eligible price-drop searches without re-alert… 0.10s  
+  ✓ it does not match partial title prefixes                             0.08s  
+
+   PASS  Tests\Unit\Jobs\SendListingWeeklyStatsNotificationTest
+  ✓ it does not send notification when owner has no active listings      0.10s  
+  ✓ it sends weekly listing stats notification for user and shop owners  0.12s  
+  ✓ it includes favorites week-over-week change from the database        0.13s  
+  ✓ it sends multiple weekly listing stats notifications when owner has… 0.16s  
+  ✓ it queues one low-priority email job per ten active listings         0.15s  
+  ✓ it skips the email when its listings are no longer active            0.09s  
+
+   PASS  Tests\Unit\MediaLibrary\PhotoProcessingTest
+  ✓ it reads dimensions from JPEG and HEIC images without decoding them  0.08s  
+  ✓ it returns null dimensions for files that are not readable images    0.06s  
+  ✓ it converts a multi-frame HEIC to a single-frame WebP without modif… 0.68s  
+  ✓ it throws a validation exception and removes temporary output for c… 0.06s  
+
+  Tests:    32 passed (114 assertions)
+  Duration: 6.45s
+

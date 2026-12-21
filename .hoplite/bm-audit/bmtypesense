@@ -1,0 +1,48 @@
+
+   PASS  Tests\Unit\Services\TypesensePublicKeysTest
+  ✓ it restricts each public search key to its collection                1.98s  
+  ✓ it keeps active and recently sold listings in public search and re-… 0.46s  
+
+   PASS  Tests\Unit\Services\TypesenseServiceSessionKeyTest
+  ✓ it creates a searches-only session key without an expiry             0.13s  
+  ✓ it pins scoped keys to the given collection                          0.09s  
+  ✓ it preserves the account filter when adding a session-lifetime expi… 0.08s  
+  ✓ it returns null when Typesense is unavailable while creating the se… 0.09s  
+  ✓ it returns null when Typesense is unavailable while creating the se… 0.09s  
+  ✓ it deletes a session key by id                                       0.08s  
+  ✓ it returns false when Typesense fails to delete a session key        0.08s  
+  ✓ it treats a typesense connection failure while deleting as failure…  0.08s  
+  ✓ it treats deleting an already-missing session key as success         0.08s  
+  ✓ it limits single and multi-search to saved searches for the scoped…  0.21s  
+
+   PASS  Tests\Feature\Search\SavedSearchMatcherIntegrationTest
+  ✓ it matches saved searches with danish typesense alert semantics      5.41s  
+
+   PASS  Tests\Unit\Support\TypesenseCollectionsTest
+  ✓ referencedCollections → it extracts unique referenced collection na… 0.10s  
+  ✓ referencedCollections → it ignores references without a collection…  0.10s  
+  ✓ referencedCollections → it returns no references for schemas withou… 0.10s  
+  ✓ normalizeSchemaReferences → it rewrites unprefixed table references… 0.09s  
+  ✓ normalizeSchemaReferences → it keeps references that already point…  0.12s  
+  ✓ normalizeSchemaReferences → it rewrites references that carry a sta… 0.10s  
+  ✓ normalizeSchemaReferences → it leaves references to unknown externa… 0.10s  
+  ✓ normalizeSchemaReferences → it skips malformed references without c… 0.09s  
+  ✓ orderForCreation → it orders referenced collections before referenc… 0.10s  
+  ✓ orderForCreation → it breaks reference cycles without looping        0.10s  
+  ✓ orderForCreation → it ignores references to collections outside the… 0.09s  
+  ✓ orderForDeletion → it orders referencing collections before referen… 0.08s  
+  ✓ expandWithDependents → it expands targets with direct and transitiv… 0.08s  
+  ✓ expandWithDependents → it drops target names missing from the schem… 0.08s  
+  ✓ expandWithDependents → it returns only existing targets when nothin… 0.08s  
+  ✓ expandWithDependents → it handles reference cycles between dependen… 0.09s  
+  ✓ truncateCollections → it performs no mutation calls when every pref… 0.15s  
+  ✓ truncateCollections → it empties only populated prefixed collection… 0.09s  
+  ✓ truncateCollections → it retries recreation when a concurrent index… 0.25s  
+  ✓ truncateCollections → it deletes referencing collections before ref… 0.13s  
+  ✓ truncateCollections → it pulls in empty referencing collections whe… 0.11s  
+  ✓ live typesense → it imports category-scoped searches without refere… 0.32s  
+  ✓ live typesense → it leaves referencing collections importable after… 0.22s  
+
+  Tests:    36 passed (172 assertions)
+  Duration: 12.00s
+
