@@ -1,0 +1,377 @@
+No composer.lock file present. Updating dependencies to latest instead of installing from lock file. See https://getcomposer.org/install for more information.
+Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 132 installs, 0 updates, 0 removals
+  - Locking brianium/paratest (v7.29.0)
+  - Locking brick/math (1.0.0)
+  - Locking carbonphp/carbon-doctrine-types (3.2.1)
+  - Locking composer/semver (3.6.2)
+  - Locking dflydev/dot-access-data (v3.0.3)
+  - Locking doctrine/deprecations (1.2.0)
+  - Locking doctrine/inflector (2.1.1)
+  - Locking doctrine/lexer (3.0.3)
+  - Locking dragonmantank/cron-expression (v3.6.1)
+  - Locking egulias/email-validator (4.0.5)
+  - Locking fakerphp/faker (v1.24.1)
+  - Locking fidry/cpu-core-counter (1.5.0)
+  - Locking filp/whoops (2.19.5)
+  - Locking fruitcake/php-cors (v1.4.0)
+  - Locking graham-campbell/result-type (v1.2.0)
+  - Locking guzzlehttp/guzzle (8.8.1)
+  - Locking guzzlehttp/promises (3.2.0)
+  - Locking guzzlehttp/psr7 (3.7.0)
+  - Locking guzzlehttp/uri-template (v2.0.1)
+  - Locking hamcrest/hamcrest-php (v3.0.0)
+  - Locking jean85/pretty-package-versions (2.1.1)
+  - Locking laravel/framework (v13.48.0)
+  - Locking laravel/pail (v1.3.0)
+  - Locking laravel/prompts (v0.3.29)
+  - Locking laravel/serializable-closure (v2.2.0)
+  - Locking laravel/tinker (v3.2.0)
+  - Locking league/commonmark (2.10.15)
+  - Locking league/config (v1.2.0)
+  - Locking league/flysystem (3.36.0)
+  - Locking league/flysystem-local (3.35.3)
+  - Locking league/mime-type-detection (1.17.0)
+  - Locking league/uri (7.10.1)
+  - Locking league/uri-interfaces (7.10.1)
+  - Locking mockery/mockery (1.6.15)
+  - Locking monolog/monolog (3.14.0)
+  - Locking myclabs/deep-copy (1.14.0)
+  - Locking nesbot/carbon (3.16.0)
+  - Locking nette/schema (v1.4.0)
+  - Locking nette/utils (v4.1.6)
+  - Locking nikic/php-parser (v5.10.0)
+  - Locking nunomaduro/collision (v8.9.6)
+  - Locking nunomaduro/termwind (v2.4.1)
+  - Locking orchestra/canvas (v11.1.0)
+  - Locking orchestra/canvas-core (v11.0.0)
+  - Locking orchestra/sidekick (v1.2.24)
+  - Locking orchestra/testbench (v11.5.0)
+  - Locking orchestra/testbench-core (v11.8.0)
+  - Locking orchestra/workbench (v11.3.2)
+  - Locking pestphp/pest (v5.4.0)
+  - Locking pestphp/pest-plugin (v5.0.0)
+  - Locking pestphp/pest-plugin-arch (v5.0.0)
+  - Locking pestphp/pest-plugin-mutate (v5.0.2)
+  - Locking pestphp/pest-plugin-profanity (v5.0.2)
+  - Locking phar-io/manifest (2.0.4)
+  - Locking phar-io/version (3.2.1)
+  - Locking phpdocumentor/reflection-common (2.2.1)
+  - Locking phpdocumentor/reflection-docblock (6.0.3)
+  - Locking phpdocumentor/type-resolver (2.1.0)
+  - Locking phpoption/phpoption (1.10.0)
+  - Locking phpstan/phpdoc-parser (2.6.1)
+  - Locking phpunit/php-code-coverage (14.6.4)
+  - Locking phpunit/php-file-iterator (7.0.2)
+  - Locking phpunit/php-invoker (7.0.0)
+  - Locking phpunit/php-text-template (6.0.1)
+  - Locking phpunit/php-timer (9.0.0)
+  - Locking phpunit/phpunit (13.4.7)
+  - Locking psr/clock (1.0.0)
+  - Locking psr/container (2.0.2)
+  - Locking psr/event-dispatcher (1.0.0)
+  - Locking psr/http-client (1.0.3)
+  - Locking psr/http-factory (1.1.0)
+  - Locking psr/http-message (2.0)
+  - Locking psr/log (3.0.2)
+  - Locking psr/simple-cache (3.0.0)
+  - Locking psy/psysh (v0.12.24)
+  - Locking ramsey/collection (2.1.1)
+  - Locking ramsey/uuid (4.10.0)
+  - Locking sebastian/cli-parser (5.0.1)
+  - Locking sebastian/comparator (8.4.1)
+  - Locking sebastian/complexity (6.0.1)
+  - Locking sebastian/diff (9.0.2)
+  - Locking sebastian/environment (9.3.3)
+  - Locking sebastian/exporter (8.2.1)
+  - Locking sebastian/file-filter (1.0.0)
+  - Locking sebastian/git-state (1.1.0)
+  - Locking sebastian/global-state (9.0.1)
+  - Locking sebastian/lines-of-code (5.0.2)
+  - Locking sebastian/object-enumerator (8.1.0)
+  - Locking sebastian/object-reflector (6.1.0)
+  - Locking sebastian/recursion-context (8.0.1)
+  - Locking sebastian/type (7.0.2)
+  - Locking sebastian/version (7.1.0)
+  - Locking staabm/side-effects-detector (1.0.6)
+  - Locking symfony/clock (v8.2.0)
+  - Locking symfony/console (v8.2.2)
+  - Locking symfony/css-selector (v8.2.1)
+  - Locking symfony/deprecation-contracts (v3.8.1)
+  - Locking symfony/error-handler (v8.2.2)
+  - Locking symfony/event-dispatcher (v8.2.1)
+  - Locking symfony/event-dispatcher-contracts (v3.8.1)
+  - Locking symfony/finder (v8.2.2)
+  - Locking symfony/http-foundation (v8.2.2)
+  - Locking symfony/http-kernel (v8.2.2)
+  - Locking symfony/mailer (v8.2.2)
+  - Locking symfony/mime (v8.2.2)
+  - Locking symfony/polyfill-ctype (v1.37.0)
+  - Locking symfony/polyfill-deepclone (v1.44.1)
+  - Locking symfony/polyfill-intl-grapheme (v1.44.1)
+  - Locking symfony/polyfill-intl-idn (v1.43.0)
+  - Locking symfony/polyfill-intl-normalizer (v1.43.0)
+  - Locking symfony/polyfill-mbstring (v1.44.1)
+  - Locking symfony/polyfill-php80 (v1.43.0)
+  - Locking symfony/polyfill-php82 (v1.43.0)
+  - Locking symfony/polyfill-php83 (v1.44.1)
+  - Locking symfony/polyfill-php84 (v1.43.0)
+  - Locking symfony/polyfill-php85 (v1.44.0)
+  - Locking symfony/polyfill-php86 (v1.44.1)
+  - Locking symfony/polyfill-time (v1.42.0)
+  - Locking symfony/process (v8.2.2)
+  - Locking symfony/routing (v8.2.2)
+  - Locking symfony/service-contracts (v3.8.1)
+  - Locking symfony/string (v8.2.2)
+  - Locking symfony/translation (v8.2.2)
+  - Locking symfony/translation-contracts (v3.8.1)
+  - Locking symfony/uid (v8.2.1)
+  - Locking symfony/var-dumper (v8.2.1)
+  - Locking symfony/yaml (v8.2.2)
+  - Locking ta-tikoma/phpunit-architecture-test (0.8.7)
+  - Locking tijsverkoyen/css-to-inline-styles (v2.4.0)
+  - Locking vlucas/phpdotenv (v5.8.1)
+  - Locking voku/portable-ascii (2.1.1)
+  - Locking webmozart/assert (2.6.0)
+Writing lock file
+Installing dependencies from lock file (including require-dev)
+Package operations: 132 installs, 0 updates, 0 removals
+  - Downloading fidry/cpu-core-counter (1.5.0)
+  - Downloading filp/whoops (2.19.5)
+  - Downloading symfony/polyfill-mbstring (v1.44.1)
+  - Downloading symfony/polyfill-deepclone (v1.44.1)
+  - Downloading symfony/http-foundation (v8.2.2)
+  - Downloading guzzlehttp/psr7 (3.7.0)
+  - Downloading guzzlehttp/guzzle (8.8.1)
+  - Downloading symfony/polyfill-intl-grapheme (v1.44.1)
+  - Downloading symfony/string (v8.2.2)
+  - Downloading symfony/console (v8.2.2)
+  - Downloading laravel/prompts (v0.3.29)
+  - Downloading league/commonmark (2.10.15)
+  - Downloading monolog/monolog (3.14.0)
+  - Downloading symfony/translation (v8.2.2)
+  - Downloading nesbot/carbon (3.16.0)
+  - Downloading symfony/polyfill-php83 (v1.44.1)
+  - Downloading composer/semver (3.6.2)
+  - Downloading orchestra/sidekick (v1.2.24)
+  - Downloading symfony/css-selector (v8.2.1)
+  - Downloading symfony/var-dumper (v8.2.1)
+  - Downloading symfony/uid (v8.2.1)
+  - Downloading symfony/routing (v8.2.2)
+  - Downloading symfony/process (v8.2.2)
+  - Downloading symfony/polyfill-php86 (v1.44.1)
+  - Downloading symfony/mime (v8.2.2)
+  - Downloading symfony/event-dispatcher (v8.2.1)
+  - Downloading symfony/mailer (v8.2.2)
+  - Downloading symfony/error-handler (v8.2.2)
+  - Downloading symfony/http-kernel (v8.2.2)
+  - Downloading symfony/finder (v8.2.2)
+  - Downloading laravel/framework (v13.48.0)
+  - Downloading orchestra/canvas-core (v11.0.0)
+  - Downloading symfony/yaml (v8.2.2)
+  - Downloading staabm/side-effects-detector (1.0.6)
+  - Downloading sebastian/diff (9.0.2)
+  - Downloading sebastian/comparator (8.4.1)
+  - Downloading sebastian/complexity (6.0.1)
+  - Downloading phpunit/php-code-coverage (14.6.4)
+  - Downloading orchestra/testbench-core (v11.8.0)
+  - Downloading orchestra/canvas (v11.1.0)
+  - Downloading orchestra/workbench (v11.3.2)
+  - Downloading orchestra/testbench (v11.5.0)
+  - Downloading pestphp/pest-plugin-profanity (v5.0.2)
+  - Downloading webmozart/assert (2.6.0)
+  - Downloading phpstan/phpdoc-parser (2.6.1)
+  - Downloading pestphp/pest (v5.4.0)
+  - Installing pestphp/pest-plugin (v5.0.0): Extracting archive
+  - Installing doctrine/inflector (2.1.1): Extracting archive
+  - Installing doctrine/lexer (3.0.3): Extracting archive
+  - Installing dragonmantank/cron-expression (v3.6.1): Extracting archive
+  - Installing fidry/cpu-core-counter (1.5.0): Extracting archive
+  - Installing psr/log (3.0.2): Extracting archive
+  - Installing filp/whoops (2.19.5): Extracting archive
+  - Installing symfony/polyfill-mbstring (v1.44.1): Extracting archive
+  - Installing symfony/polyfill-deepclone (v1.44.1): Extracting archive
+  - Installing symfony/deprecation-contracts (v3.8.1): Extracting archive
+  - Installing symfony/http-foundation (v8.2.2): Extracting archive
+  - Installing fruitcake/php-cors (v1.4.0): Extracting archive
+  - Installing symfony/polyfill-php82 (v1.43.0): Extracting archive
+  - Installing symfony/polyfill-php80 (v1.43.0): Extracting archive
+  - Installing psr/http-message (2.0): Extracting archive
+  - Installing psr/http-factory (1.1.0): Extracting archive
+  - Installing psr/http-client (1.0.3): Extracting archive
+  - Installing guzzlehttp/psr7 (3.7.0): Extracting archive
+  - Installing guzzlehttp/promises (3.2.0): Extracting archive
+  - Installing guzzlehttp/guzzle (8.8.1): Extracting archive
+  - Installing guzzlehttp/uri-template (v2.0.1): Extracting archive
+  - Installing symfony/polyfill-ctype (v1.37.0): Extracting archive
+  - Installing hamcrest/hamcrest-php (v3.0.0): Extracting archive
+  - Installing jean85/pretty-package-versions (2.1.1): Extracting archive
+  - Installing symfony/polyfill-intl-normalizer (v1.43.0): Extracting archive
+  - Installing symfony/polyfill-intl-grapheme (v1.44.1): Extracting archive
+  - Installing symfony/string (v8.2.2): Extracting archive
+  - Installing psr/container (2.0.2): Extracting archive
+  - Installing symfony/service-contracts (v3.8.1): Extracting archive
+  - Installing symfony/polyfill-php85 (v1.44.0): Extracting archive
+  - Installing symfony/console (v8.2.2): Extracting archive
+  - Installing laravel/prompts (v0.3.29): Extracting archive
+  - Installing laravel/serializable-closure (v2.2.0): Extracting archive
+  - Installing psr/event-dispatcher (1.0.0): Extracting archive
+  - Installing nette/utils (v4.1.6): Extracting archive
+  - Installing nette/schema (v1.4.0): Extracting archive
+  - Installing dflydev/dot-access-data (v3.0.3): Extracting archive
+  - Installing league/config (v1.2.0): Extracting archive
+  - Installing league/commonmark (2.10.15): Extracting archive
+  - Installing league/mime-type-detection (1.17.0): Extracting archive
+  - Installing league/flysystem-local (3.35.3): Extracting archive
+  - Installing league/flysystem (3.36.0): Extracting archive
+  - Installing league/uri-interfaces (7.10.1): Extracting archive
+  - Installing league/uri (7.10.1): Extracting archive
+  - Installing monolog/monolog (3.14.0): Extracting archive
+  - Installing myclabs/deep-copy (1.14.0): Extracting archive
+  - Installing symfony/translation-contracts (v3.8.1): Extracting archive
+  - Installing symfony/translation (v8.2.2): Extracting archive
+  - Installing symfony/polyfill-time (v1.42.0): Extracting archive
+  - Installing psr/clock (1.0.0): Extracting archive
+  - Installing symfony/clock (v8.2.0): Extracting archive
+  - Installing carbonphp/carbon-doctrine-types (3.2.1): Extracting archive
+  - Installing nesbot/carbon (3.16.0): Extracting archive
+  - Installing symfony/polyfill-php83 (v1.44.1): Extracting archive
+  - Installing composer/semver (3.6.2): Extracting archive
+  - Installing orchestra/sidekick (v1.2.24): Extracting archive
+  - Installing voku/portable-ascii (2.1.1): Extracting archive
+  - Installing phpoption/phpoption (1.10.0): Extracting archive
+  - Installing graham-campbell/result-type (v1.2.0): Extracting archive
+  - Installing vlucas/phpdotenv (v5.8.1): Extracting archive
+  - Installing symfony/css-selector (v8.2.1): Extracting archive
+  - Installing tijsverkoyen/css-to-inline-styles (v2.4.0): Extracting archive
+  - Installing symfony/var-dumper (v8.2.1): Extracting archive
+  - Installing symfony/uid (v8.2.1): Extracting archive
+  - Installing symfony/routing (v8.2.2): Extracting archive
+  - Installing symfony/process (v8.2.2): Extracting archive
+  - Installing symfony/polyfill-php86 (v1.44.1): Extracting archive
+  - Installing symfony/polyfill-php84 (v1.43.0): Extracting archive
+  - Installing symfony/polyfill-intl-idn (v1.43.0): Extracting archive
+  - Installing symfony/mime (v8.2.2): Extracting archive
+  - Installing symfony/event-dispatcher-contracts (v3.8.1): Extracting archive
+  - Installing symfony/event-dispatcher (v8.2.1): Extracting archive
+  - Installing egulias/email-validator (4.0.5): Extracting archive
+  - Installing symfony/mailer (v8.2.2): Extracting archive
+  - Installing symfony/error-handler (v8.2.2): Extracting archive
+  - Installing symfony/http-kernel (v8.2.2): Extracting archive
+  - Installing symfony/finder (v8.2.2): Extracting archive
+  - Installing ramsey/collection (2.1.1): Extracting archive
+  - Installing brick/math (1.0.0): Extracting archive
+  - Installing ramsey/uuid (4.10.0): Extracting archive
+  - Installing psr/simple-cache (3.0.0): Extracting archive
+  - Installing nunomaduro/termwind (v2.4.1): Extracting archive
+  - Installing laravel/framework (v13.48.0): Extracting archive
+  - Installing orchestra/canvas-core (v11.0.0): Extracting archive
+  - Installing symfony/yaml (v8.2.2): Extracting archive
+  - Installing staabm/side-effects-detector (1.0.6): Extracting archive
+  - Installing sebastian/version (7.1.0): Extracting archive
+  - Installing sebastian/type (7.0.2): Extracting archive
+  - Installing sebastian/recursion-context (8.0.1): Extracting archive
+  - Installing sebastian/object-enumerator (8.1.0): Extracting archive
+  - Installing sebastian/object-reflector (6.1.0): Extracting archive
+  - Installing sebastian/global-state (9.0.1): Extracting archive
+  - Installing sebastian/git-state (1.1.0): Extracting archive
+  - Installing sebastian/file-filter (1.0.0): Extracting archive
+  - Installing sebastian/exporter (8.2.1): Extracting archive
+  - Installing sebastian/environment (9.3.3): Extracting archive
+  - Installing sebastian/diff (9.0.2): Extracting archive
+  - Installing sebastian/comparator (8.4.1): Extracting archive
+  - Installing sebastian/cli-parser (5.0.1): Extracting archive
+  - Installing phpunit/php-timer (9.0.0): Extracting archive
+  - Installing phpunit/php-text-template (6.0.1): Extracting archive
+  - Installing phpunit/php-invoker (7.0.0): Extracting archive
+  - Installing phpunit/php-file-iterator (7.0.2): Extracting archive
+  - Installing nikic/php-parser (v5.10.0): Extracting archive
+  - Installing sebastian/lines-of-code (5.0.2): Extracting archive
+  - Installing sebastian/complexity (6.0.1): Extracting archive
+  - Installing phpunit/php-code-coverage (14.6.4): Extracting archive
+  - Installing phar-io/version (3.2.1): Extracting archive
+  - Installing phar-io/manifest (2.0.4): Extracting archive
+  - Installing phpunit/phpunit (13.4.7): Extracting archive
+  - Installing orchestra/testbench-core (v11.8.0): Extracting archive
+  - Installing orchestra/canvas (v11.1.0): Extracting archive
+  - Installing nunomaduro/collision (v8.9.6): Extracting archive
+  - Installing psy/psysh (v0.12.24): Extracting archive
+  - Installing laravel/tinker (v3.2.0): Extracting archive
+  - Installing laravel/pail (v1.3.0): Extracting archive
+  - Installing fakerphp/faker (v1.24.1): Extracting archive
+  - Installing orchestra/workbench (v11.3.2): Extracting archive
+  - Installing mockery/mockery (1.6.15): Extracting archive
+  - Installing orchestra/testbench (v11.5.0): Extracting archive
+  - Installing pestphp/pest-plugin-profanity (v5.0.2): Extracting archive
+  - Installing pestphp/pest-plugin-mutate (v5.0.2): Extracting archive
+  - Installing webmozart/assert (2.6.0): Extracting archive
+  - Installing phpstan/phpdoc-parser (2.6.1): Extracting archive
+  - Installing phpdocumentor/reflection-common (2.2.1): Extracting archive
+  - Installing doctrine/deprecations (1.2.0): Extracting archive
+  - Installing phpdocumentor/type-resolver (2.1.0): Extracting archive
+  - Installing phpdocumentor/reflection-docblock (6.0.3): Extracting archive
+  - Installing ta-tikoma/phpunit-architecture-test (0.8.7): Extracting archive
+  - Installing pestphp/pest-plugin-arch (v5.0.0): Extracting archive
+  - Installing brianium/paratest (v7.29.0): Extracting archive
+  - Installing pestphp/pest (v5.4.0): Extracting archive
+54 package suggestions were added by new dependencies, use `composer suggest` to see details.
+Generating autoload files
+90 packages you are using are looking for funding.
+Use the `composer fund` command to find out more!
+
+  [30;42;1m PASS [39;49;22m[39m Tests\AutoDiscoveryTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit auto-discovers scheduled artisan commands with positional args a[39m[90m…[39m [90m0.51s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit parses space-separated options, repeated array options, apostrop[39m[90m…[39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit auto-discovers #[Operation] classes with rules and types and gen[39m[90m…[39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit auto-discovers #[Callback] classes, custom integrations, Horizon[39m[90m…[39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit discovers method-level #[Operation] handlers, binds typed args,[39m[90m… [39m [90m0.05s[39m  
+
+  [30;42;1m PASS [39;49;22m[39m Tests\FactoriesTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit discovers concrete model factories and standalone factories with[39m[90m…[39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit skips standalone mappings that require a custom Laravel resolver[39m[90m…[39m [90m0.09s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit merges explicit metadata and aliases and caches discovery once p[39m[90m…[39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit uses only explicit aliases when discovery is disabled[39m[90m            [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit chooses the correct factory for an alias outside the model scan[39m[90m… [39m [90m0.19s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit chooses the correct factory for an alias outside the model scan[39m[90m… [39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit chooses the correct factory for an alias outside the model scan[39m[90m… [39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit uses native factory model and create behavior and restores the p[39m[90m…[39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit uses native factory model and create behavior and restores the p[39m[90m…[39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit uses native factory model and create behavior and restores the p[39m[90m…[39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit creates a pivot with no primary key column[39m[90m                       [39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit reuses the managed run snapshot across application boots[39m[90m         [39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit generates the discovered factory types without per-factory confi[39m[90m…[39m [90m0.11s[39m  
+
+  [30;42;1m PASS [39;49;22m[39m Tests\FluentFactoriesTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit auto-discovers fluent factory states with typed parameters and h[39m[90m…[39m [90m0.10s[39m  
+
+  [30;42;1m PASS [39;49;22m[39m Tests\ProtocolTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit honors the SQLite transaction mode when attempts share a databas[39m[90m…[39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit honors the SQLite transaction mode when attempts share a databas[39m[90m…[39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit resets SQLite when only some sidecars still exist[39m[90m                [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit applies the SQLite busy timeout to the attempt connection with ([39m[90m…[39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit applies the SQLite busy timeout to the attempt connection with ([39m[90m…[39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit applies the SQLite busy timeout to the attempt connection with ([39m[90m…[39m [90m0.01s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit applies the SQLite busy timeout to the attempt connection with ([39m[90m…[39m [90m0.03s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit applies the SQLite busy timeout to the attempt connection with ([39m[90m…[39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit rejects an invalid SQLite busy timeout[39m[90m                           [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit binds verified loopback callbacks only to a current attempt[39m[90m      [39m [90m0.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit keeps control routes disabled by default[39m[90m                         [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit protects control calls and fences markers when a test slot is re[39m[90m…[39m [90m0.05s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit requires an allowed environment even with valid managed settings[39m[90m [39m [90m0.02s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit honors a custom environment and selective safe-default opt-outs[39m[90m  [39m [90m0.01s[39m  
+
+  [30;42;1m PASS [39;49;22m[39m Tests\ReverbTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit binds Reverb without resolving an unused default broadcaster[39m[90m     [39m [90m0.04s[39m  
+
+  [30;42;1m PASS [39;49;22m[39m Tests\ScoutTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit truncates Typesense collections unless Typesense reports them em[39m[90m…[39m [90m0.07s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit truncates Typesense collections unless Typesense reports them em[39m[90m…[39m [90m0.01s[39m  
+
+  [30;42;1m PASS [39;49;22m[39m Tests\TypesCommandTest[39m
+  [32;1m✓[39;22m[90m [39m[90mit emits the public allowlists and best-effort model and operation[39m[90m… [39m [90m0.04s[39m  
+  [32;1m✓[39;22m[90m [39m[90mit serializes collections with string keys as JSON objects[39m[90m          [39m [90m0.02s[39m  
+
+  [90mTests:[39m    [32;1m38 passed[39;22m[90m (248 assertions)[39m
+  [90mDuration:[39m [39m2.71s[39m
+
