@@ -10,7 +10,7 @@
 </template>
 
 <script setup lang="ts">
-import { algoliasearch } from "algoliasearch";
+import { liteClient as algoliasearch } from "algoliasearch/lite";
 import {
   AisInstantSearch,
   AisInfiniteHits,

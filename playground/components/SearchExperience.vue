@@ -161,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { algoliasearch } from "algoliasearch";
+import { liteClient as algoliasearch } from "algoliasearch/lite";
 import type { MenuItem } from "instantsearch.js/es/connectors/menu/connectMenu";
 import type { InstantSearchOptions } from "instantsearch.js/es/types";
 import { singleIndex as singleIndexMapping } from "instantsearch.js/es/lib/stateMappings";

@@ -27,7 +27,7 @@ import { hasInstantSearchRoot, usesVueInstantSearch } from "./declarative/widget
 const COMPUTED_ALIAS = "__swiftsearchComputed";
 
 const applyEdits = (s: MagicString, edits: TemplateEdit[]) => {
-  for (const edit of [...edits].sort((left, right) => left.start - right.start)) {
+  for (const edit of edits.toSorted((left, right) => left.start - right.start)) {
     if (edit.end !== undefined) {
       s.update(edit.start, edit.end, edit.content);
     } else {
