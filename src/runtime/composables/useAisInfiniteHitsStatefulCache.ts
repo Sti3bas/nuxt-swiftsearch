@@ -45,7 +45,7 @@ export const useAisInfiniteHitsStatefulCache = (key?: string) => {
         const maxPage = Math.max(ssrPage.value, state.page ?? 0);
         return cache && isEqual(cache.state, getStateWithoutPage(state))
           ? (Object.fromEntries(
-              Object.entries(cache.hits).slice(0, maxPage),
+              Object.entries(cache.hits).slice(0, maxPage + 1),
             ) as InfiniteHitsCachedHits<BaseHit>)
           : null;
       } catch (error) {

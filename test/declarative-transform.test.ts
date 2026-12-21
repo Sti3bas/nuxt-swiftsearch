@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { aisDeclarativeWidgetsPlugin } from "../src/vite/aisDeclarativeWidgetsPlugin";
 import { WIDGET_COMPONENTS } from "../src/vite/declarative/widgets";
 
-const transform = async (code: string) => {
+const transform = async (code: string, id = "/tmp/page.vue") => {
   const plugin = aisDeclarativeWidgetsPlugin();
   const warn = vi.fn<(warning: unknown) => void>();
   const transformHook = plugin.transform;
   const transformHandler =
     typeof transformHook === "function" ? transformHook : transformHook?.handler;
 
-  const result = await transformHandler?.call({ warn } as any, code, "/tmp/page.vue");
+  const result = await transformHandler?.call({ warn } as any, code, id);
 
   if (!result) {
     return { code: "", warn };
@@ -614,5 +614,17 @@ describe("declarative widgets transform — nested components", () => {
     // root, so a widgets-only child component is not transformed at all
     expect(code).toBe("");
     expect(warn).toHaveBeenCalledTimes(0);
+  });
+
+  it("transforms Nuxt ?macro=true SFC wrapper ids while skipping Vue sub-requests", async () => {
+    const source = sfc(`    <AisSearchBox />`);
+
+    const macroResult = await transform(source, "/tmp/HomeSearch.vue?macro=true");
+    expect(macroResult.code).toContain(':widgets="__swiftsearchWidgets1"');
+    expect(macroResult.code).toContain("__swiftsearchUseAisSearchBox(");
+    expect(macroResult.warn).toHaveBeenCalledTimes(0);
+
+    const subRequestResult = await transform(source, "/tmp/HomeSearch.vue?vue&type=script");
+    expect(subRequestResult.code).toBe("");
   });
 });
