@@ -161,12 +161,12 @@
 </template>
 
 <script setup lang="ts">
-import { algoliasearch } from "algoliasearch";
+import { createAlgoliaClient } from "~/utils/algolia";
 import type { MenuItem } from "instantsearch.js/es/connectors/menu/connectMenu";
 import type { InstantSearchOptions } from "instantsearch.js/es/types";
 import { singleIndex as singleIndexMapping } from "instantsearch.js/es/lib/stateMappings";
 
-const client = algoliasearch("latency", "6be0576ff61c053d5f9a3225e2a90f76", {
+const client = createAlgoliaClient({
   responsesCache: useAisStatefulCache(),
   requestsCache: useAisStatefulCache(),
 });
@@ -214,6 +214,7 @@ const configuration = ref<InstantSearchOptions>({
     stateMapping: singleIndexMapping("instant_search"),
   },
   searchClient: client,
+  insights: false,
 } as unknown as InstantSearchOptions);
 type TProduct = {
   objectID: string;
