@@ -1,0 +1,51 @@
+npm warn Unknown env config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @sti3bas/rehearsal@0.4.0 prepare
+> npm run build
+
+npm warn Unknown env config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @sti3bas/rehearsal@0.4.0 build
+> tsc -p packages/ts
+
+
+added 651 packages in 52s
+npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts   typesense-instantsearch-adapter@3.0.3 (postinstall: node scripts/postinstall.cjs)
+npm warn install-scripts   esbuild@0.21.5 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm warn Unknown env config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @sti3bas/rehearsal@0.4.0 test
+> tsc -p packages/ts/tests/tsconfig.types.json && vitest run packages/ts/tests
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/tmp/hoplite/repo-repo_1473173420[39m
+
+ [32m✓[39m packages/ts/tests/client.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 1117[2mms[22m[39m
+   [32m✓[39m client [2m(15)[22m
+     [33m[2m✓[22m[39m bounds Laravel fake shutdown when the callback observes cancellation: false[33m 1005[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/nuxt-hydration.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/ssr.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/nuxt-readiness.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 72[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/nuxt-proxy.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 75[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/queue.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/worker-slot.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/model.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m packages/ts/tests/nitro.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 21[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m53 passed[39m[22m[90m (53)[39m
+[2m   Start at [22m 13:09:00
+[2m   Duration [22m 4.87s[2m (tests 47%, import 37%, transform 14%, worker 2%)[22m
+
+[2m    Isolate [22m [33m9 workers spawned[39m[2m · ~186ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~1.49s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+

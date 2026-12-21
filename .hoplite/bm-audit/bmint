@@ -1,0 +1,18 @@
+
+   PASS  Tests\Unit\Services\TypesensePublicKeysTest
+  ✓ it restricts each public search key to its collection                1.05s  
+  ✓ it keeps active and recently sold listings in public search and re-… 0.22s  
+
+   PASS  Tests\Unit\Services\TypesenseServiceSessionKeyTest
+  ✓ it limits single and multi-search to saved searches for the scoped…  0.15s  
+
+   PASS  Tests\Feature\Search\SavedSearchMatcherIntegrationTest
+  ✓ it matches saved searches with danish typesense alert semantics      2.59s  
+
+   PASS  Tests\Unit\Support\TypesenseCollectionsTest
+  ✓ live typesense → it imports category-scoped searches without refere… 0.29s  
+  ✓ live typesense → it leaves referencing collections importable after… 0.22s  
+
+  Tests:    6 passed (104 assertions)
+  Duration: 4.72s
+
