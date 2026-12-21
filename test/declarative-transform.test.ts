@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { aisDeclarativeWidgetsPlugin } from "../src/vite/aisDeclarativeWidgetsPlugin";
 import { WIDGET_COMPONENTS } from "../src/vite/declarative/widgets";
 
-const transform = async (code: string) => {
+const transform = async (code: string, id = "/tmp/page.vue") => {
   const plugin = aisDeclarativeWidgetsPlugin();
   const warn = vi.fn<(warning: unknown) => void>();
   const transformHook = plugin.transform;
   const transformHandler =
     typeof transformHook === "function" ? transformHook : transformHook?.handler;
 
-  const result = await transformHandler?.call({ warn } as any, code, "/tmp/page.vue");
+  const result = await transformHandler?.call({ warn } as any, code, id);
 
   if (!result) {
     return { code: "", warn };
@@ -614,5 +614,28 @@ describe("declarative widgets transform — nested components", () => {
     // root, so a widgets-only child component is not transformed at all
     expect(code).toBe("");
     expect(warn).toHaveBeenCalledTimes(0);
+  });
+
+  it("transforms ?macro=true SFC requests identically while skipping other queries", async () => {
+    const source = `
+<template>
+  <AisInstantSearch :configuration="configuration">
+    <AisStats />
+  </AisInstantSearch>
+</template>
+<script setup lang="ts">
+const configuration = {};
+</script>
+`;
+
+    const plain = await transform(source, "/tmp/page.vue");
+    const macro = await transform(source, "/tmp/page.vue?macro=true");
+    const subBlock = await transform(source, "/tmp/page.vue?vue&type=script&setup=true&lang.ts");
+    const raw = await transform(source, "/tmp/page.vue?raw");
+
+    expect(macro.code).toBe(plain.code);
+    expect(macro.code).toContain(':widgets="__swiftsearchWidgets1"');
+    expect(subBlock.code).toBe("");
+    expect(raw.code).toBe("");
   });
 });

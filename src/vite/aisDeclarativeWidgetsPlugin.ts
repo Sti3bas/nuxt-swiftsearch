@@ -27,7 +27,7 @@ import { hasInstantSearchRoot, usesVueInstantSearch } from "./declarative/widget
 const COMPUTED_ALIAS = "__swiftsearchComputed";
 
 const applyEdits = (s: MagicString, edits: TemplateEdit[]) => {
-  for (const edit of [...edits].sort((left, right) => left.start - right.start)) {
+  for (const edit of edits.toSorted((left, right) => left.start - right.start)) {
     if (edit.end !== undefined) {
       s.update(edit.start, edit.end, edit.content);
     } else {
@@ -55,19 +55,24 @@ export const aisDeclarativeWidgetsPlugin = (options: PluginOptions = {}): Plugin
     name: "nuxt-swiftsearch:declarative-widgets",
     enforce: "pre",
     transform(code, id) {
+      const [filename, query] = id.split("?", 2);
+      // Nuxt loads pages as both `foo.vue` and `foo.vue?macro=true`; both share
+      // `@vitejs/plugin-vue`'s descriptorCache keyed by filename, so transform
+      // both to avoid clobbering the cached descriptor when `?macro=true` runs last.
+      const isSupportedQuery = !query || query === "macro=true";
       if (
-        id.includes("?") ||
-        !id.endsWith(".vue") ||
-        isExcluded(id) ||
+        !isSupportedQuery ||
+        !filename.endsWith(".vue") ||
+        isExcluded(filename) ||
         usesVueInstantSearch(code)
       ) {
         return;
       }
 
-      const warn = (message: string) => this.warn(`[nuxt-swiftsearch] ${id}: ${message}`);
+      const warn = (message: string) => this.warn(`[nuxt-swiftsearch] ${filename}: ${message}`);
       const trackDependencies = (files: Iterable<string>) => {
         for (const file of files) {
-          if (file === id) continue;
+          if (file === filename) continue;
           this.addWatchFile(file);
           let fileDependents = dependents.get(file);
           if (!fileDependents) dependents.set(file, (fileDependents = new Set()));
@@ -80,7 +85,7 @@ export const aisDeclarativeWidgetsPlugin = (options: PluginOptions = {}): Plugin
 
         // Child component: export a props-parameterized widget factory that
         // root files import.
-        const generation = getProviderGeneration(id, providerOptions, new Set(), code);
+        const generation = getProviderGeneration(filename, providerOptions, new Set(), code);
         if (!generation) return;
 
         generation.notices.forEach(warn);
@@ -102,7 +107,7 @@ export const aisDeclarativeWidgetsPlugin = (options: PluginOptions = {}): Plugin
         return toResult(s, id);
       }
 
-      const { descriptor, errors } = parseSFC(code, { filename: id });
+      const { descriptor, errors } = parseSFC(code, { filename });
       if (errors.length || !descriptor.template) return;
 
       const template = descriptor.template;
@@ -116,12 +121,12 @@ export const aisDeclarativeWidgetsPlugin = (options: PluginOptions = {}): Plugin
         ? createDiscoveryContext({
             resolveTag: providerOptions.createTagResolver(
               [descriptor.script?.content, descriptor.scriptSetup?.content],
-              dirname(id),
+              dirname(filename),
             ),
             analyzeChild: (filePath, visited) =>
               analyzeProviderFile(filePath, providerOptions, visited),
-            visited: new Set([id]),
-            sourceDir: dirname(id),
+            visited: new Set([filename]),
+            sourceDir: dirname(filename),
           })
         : undefined;
 
