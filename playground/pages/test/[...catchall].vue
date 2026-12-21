@@ -131,7 +131,7 @@
 </template>
 
 <script setup lang="ts">
-import { algoliasearch } from "algoliasearch";
+import { liteClient as algoliasearch } from "algoliasearch/lite";
 await useFetch("/api/testApi");
 
 const filters = computed(() => `brand:${useRoute().params.catchall?.[0] ?? ""}`);
