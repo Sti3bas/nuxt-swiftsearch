@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import { algoliasearch } from "algoliasearch";
+import { liteClient as algoliasearch } from "algoliasearch/lite";
 
 const client = algoliasearch("latency", "6be0576ff61c053d5f9a3225e2a90f76");
 
