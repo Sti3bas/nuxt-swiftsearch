@@ -1,0 +1,16 @@
+# Nuxt SwiftSearch Playground
+
+> SSR-first Algolia InstantSearch playground for Nuxt 4 demonstrating declarative widgets, multi-index isolation, URL state routing, and vue-instantsearch parity.
+
+## Core Routes
+
+- [InstantSearch Home](/): Declarative InstantSearch showcase with search box, shipping toggle, brand refinements, price range, sorting, stats, infinite hits, and isolated multi-index scopes.
+- [Autocomplete](/autocomplete): Multi-index autocomplete search experience.
+- [Brand Search](/Samsung): Route-driven faceted search filtered by brand.
+- [Parity Showcase](/showcase): Demonstration of vue-instantsearch parity widgets including dynamic widgets, hits per page, voice search, and snippets.
+- [Manual Search](/search): Manual `:widgets` configuration mode for backwards compatibility.
+- [Pagination](/pagination): URL-synchronized pagination routes.
+
+## Documentation
+
+- [Repository](https://github.com/atoms-studio/nuxt-swiftsearch): Source code, module API, and documentation for `@atoms-studio/nuxt-swiftsearch`.

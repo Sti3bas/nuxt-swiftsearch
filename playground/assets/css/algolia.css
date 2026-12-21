@@ -1,56 +1,44 @@
 @font-face {
-  font-family: Hind;
+  font-family: "Hind";
   font-style: normal;
   font-weight: 400;
-  src:
-    local(""),
-    url(../fonts/hind-v16-latin-regular.4c5bc71b.woff2) format("woff2"),
-    url(../fonts/hind-v16-latin-regular.fcf7152d.woff) format("woff");
+  font-display: swap;
+  src: url(/fonts/hind-latin-400.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: Hind;
+  font-family: "Hind";
   font-style: normal;
   font-weight: 600;
-  src:
-    local(""),
-    url(../fonts/hind-v16-latin-600.e9224cf8.woff2) format("woff2"),
-    url(../fonts/hind-v16-latin-600.890e773e.woff) format("woff");
+  font-display: swap;
+  src: url(/fonts/hind-latin-600.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: Open Sans;
+  font-family: "Open Sans";
   font-style: normal;
-  font-weight: 300;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-300.ccc4fae5.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-300.d2d08825.woff) format("woff");
+  font-weight: 300 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(/fonts/open-sans-latin-var.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Open Sans Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("DejaVu Sans"), local("Helvetica Neue"), local("Helvetica");
+  size-adjust: 105.5%;
+  ascent-override: 101.31%;
+  descent-override: 27.77%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: Open Sans;
-  font-style: normal;
-  font-weight: 400;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-regular.c416910c.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-regular.685ff80c.woff) format("woff");
-}
-@font-face {
-  font-family: Open Sans;
-  font-style: normal;
-  font-weight: 600;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-600.f39b602d.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-600.17ab7850.woff) format("woff");
-}
-@font-face {
-  font-family: Open Sans;
-  font-style: normal;
-  font-weight: 700;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-700.4333f8c1.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-700.721039d0.woff) format("woff");
+  font-family: "Hind Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("DejaVu Sans"), local("Helvetica Neue"), local("Helvetica");
+  size-adjust: 102%;
+  ascent-override: 105.98%;
+  descent-override: 50.88%;
+  line-gap-override: 0%;
 }
 
 /*! normalize.css v7.0.0 | MIT License | github.com/necolas/normalize.css */
@@ -264,7 +252,7 @@ body {
 .ais-SearchBox-form,
 .ais-Stats {
   font-family:
-    Open Sans,
+    Open Sans, "Open Sans Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -295,7 +283,7 @@ body {
   height: 100%;
   background-color: transparent;
   font-family:
-    Hind,
+    Hind, "Hind Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -335,7 +323,7 @@ body {
   height: 100%;
   background-color: #fff;
   font-family:
-    Open Sans,
+    Open Sans, "Open Sans Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -384,7 +372,7 @@ body {
   background-image: -webkit-gradient(linear, left top, left bottom, from(#fff), to(#f5f5fa));
   background-image: linear-gradient(180deg, #fff, #f5f5fa);
   font-family:
-    Open Sans,
+    Open Sans, "Open Sans Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -463,7 +451,7 @@ body {
   height: 100%;
   background-color: transparent;
   font-family:
-    Hind,
+    Hind, "Hind Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -604,7 +592,7 @@ body {
   appearance: none;
   background-color: #f5f5fa;
   font-family:
-    Open Sans,
+    Open Sans, "Open Sans Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -855,7 +843,7 @@ body {
   appearance: none;
   line-height: 16px;
   font-family:
-    Open Sans,
+    Open Sans, "Open Sans Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -997,7 +985,7 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .font-sans {
   font-family:
-    Open Sans,
+    Open Sans, "Open Sans Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -1005,7 +993,7 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .font-sans-alt {
   font-family:
-    Hind,
+    Hind, "Hind Fallback",
     system-ui,
     BlinkMacSystemFont,
     -apple-system,
@@ -1360,4 +1348,12 @@ input[type="number"]::-webkit-outer-spin-button {
   .sm\:max-w-296 {
     max-width: 296px;
   }
+}
+
+.object-contain {
+  object-fit: contain;
+}
+.ais-InfiniteHits-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
 }
