@@ -1,0 +1,12 @@
+# Nuxt SwiftSearch Playground
+
+> Interactive playground for `@atoms-studio/nuxt-swiftsearch`, a Nuxt 4 module for declarative Algolia InstantSearch with SSR, URL routing, and multi-index support.
+
+## Pages
+
+- [InstantSearch](/): Main declarative search interface with faceted refinements, sorting, infinite hits, and multi-index isolation.
+- [AutoComplete](/autocomplete): Multi-index autocomplete suggestions.
+- [Brand Search](/Samsung): Route-based faceted brand search.
+- [Parity Showcase](/showcase): Full widget parity showcase.
+- [Manual Search](/search): Manual widget registration example.
+- [Pagination](/pagination): Custom route-based pagination example.

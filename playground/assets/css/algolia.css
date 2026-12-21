@@ -2,55 +2,22 @@
   font-family: Hind;
   font-style: normal;
   font-weight: 400;
-  src:
-    local(""),
-    url(../fonts/hind-v16-latin-regular.4c5bc71b.woff2) format("woff2"),
-    url(../fonts/hind-v16-latin-regular.fcf7152d.woff) format("woff");
+  font-display: swap;
+  src: url(/fonts/hind-400.woff2) format("woff2");
 }
 @font-face {
   font-family: Hind;
   font-style: normal;
   font-weight: 600;
-  src:
-    local(""),
-    url(../fonts/hind-v16-latin-600.e9224cf8.woff2) format("woff2"),
-    url(../fonts/hind-v16-latin-600.890e773e.woff) format("woff");
+  font-display: swap;
+  src: url(/fonts/hind-600.woff2) format("woff2");
 }
 @font-face {
-  font-family: Open Sans;
+  font-family: "Open Sans";
   font-style: normal;
-  font-weight: 300;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-300.ccc4fae5.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-300.d2d08825.woff) format("woff");
-}
-@font-face {
-  font-family: Open Sans;
-  font-style: normal;
-  font-weight: 400;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-regular.c416910c.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-regular.685ff80c.woff) format("woff");
-}
-@font-face {
-  font-family: Open Sans;
-  font-style: normal;
-  font-weight: 600;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-600.f39b602d.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-600.17ab7850.woff) format("woff");
-}
-@font-face {
-  font-family: Open Sans;
-  font-style: normal;
-  font-weight: 700;
-  src:
-    local(""),
-    url(../fonts/open-sans-v29-latin-700.4333f8c1.woff2) format("woff2"),
-    url(../fonts/open-sans-v29-latin-700.721039d0.woff) format("woff");
+  font-weight: 300 700;
+  font-display: swap;
+  src: url(/fonts/open-sans-latin.woff2) format("woff2");
 }
 
 /*! normalize.css v7.0.0 | MIT License | github.com/necolas/normalize.css */
