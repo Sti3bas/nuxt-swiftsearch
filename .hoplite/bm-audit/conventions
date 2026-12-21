@@ -1,0 +1,7 @@
+
+   PASS  Tests\Unit\ConventionsTest
+  ✓ it migrations have no down method                                    1.02s  
+
+  Tests:    1 passed (1 assertions)
+  Duration: 1.26s
+
