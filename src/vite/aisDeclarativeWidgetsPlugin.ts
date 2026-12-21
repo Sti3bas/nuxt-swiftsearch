@@ -55,7 +55,9 @@ export const aisDeclarativeWidgetsPlugin = (options: PluginOptions = {}): Plugin
     name: "nuxt-swiftsearch:declarative-widgets",
     enforce: "pre",
     transform(code, id) {
-      const [filename, query] = id.split("?", 2);
+      const queryIndex = id.indexOf("?");
+      const filename = queryIndex === -1 ? id : id.slice(0, queryIndex);
+      const query = queryIndex === -1 ? "" : id.slice(queryIndex + 1);
       // Nuxt loads pages as both `foo.vue` and `foo.vue?macro=true`; both share
       // `@vitejs/plugin-vue`'s descriptorCache keyed by filename, so transform
       // both to avoid clobbering the cached descriptor when `?macro=true` runs last.
